@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
-import { COMPOSIO_CONNECT_ENDPOINT } from "@mycellios/core";
-import type { McpServer } from "@mycellios/db";
+import {
+  type ActionApprovalRule,
+  COMPOSIO_CONNECT_ENDPOINT,
+  connectorKindFromToolName,
+  watchToolRefusal,
+} from "@mycellios/core";
+import { listApprovalRules, type McpServer } from "@mycellios/db";
 import { z } from "zod";
 import { type Db, fingerprint, type Owner } from "./assistance-store.js";
 import { connectedContext } from "./connection-context.js";
 import type { McpConnector } from "./mcp-connector.js";
 import { sharedComposioEnabled } from "./shared-composio.js";
+import { withAbort } from "./web-ssrf.js";
 
 export type ReaderDeps = {
   connector?: Pick<ConnectorProvider, "execute">;
@@ -42,7 +48,28 @@ export async function accounts(db: Db, owner: Owner, botId: string) {
       })
     : [];
   const personal = await personalAccounts(db, owner, botId, ["gmail", "github"]);
-  return [...direct.filter((d) => /^ca_[\w-]{1,120}$/.test(d.providerRef ?? "")), ...personal];
+  const candidates = [
+    ...direct.filter((d) => /^ca_[\w-]{1,120}$/.test(d.providerRef ?? "")),
+    ...personal,
+  ];
+  if (!candidates.length) return candidates;
+  const rules = (await listApprovalRules(db, owner)) as ActionApprovalRule[];
+  return candidates.filter((row) => {
+    const provider = row.provider.toLowerCase();
+    const tools: string[] = operations.filter((tool) =>
+      tool.startsWith(provider.toUpperCase() + "_"),
+    );
+    if (!row.providerRef) tools.push(search, execute);
+    return tools.every(
+      (toolName) =>
+        !watchToolRefusal({
+          toolName,
+          connectorKind: connectorKindFromToolName(toolName, [provider]),
+          readOnly: true,
+          rules,
+        }),
+    );
+  });
 }
 export async function personalAccounts(
   db: Db,
@@ -90,12 +117,41 @@ export const versionOf = (a: Account & { updatedAt: Date | string }) =>
 const operations = [
   "GMAIL_FETCH_EMAILS",
   "GOOGLECALENDAR_EVENTS_LIST",
+  "OUTLOOK_LIST_MESSAGES",
+  "OUTLOOK_LIST_EVENTS",
   "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
   "GITHUB_GET_A_PULL_REQUEST",
   "GITHUB_LIST_CHECK_SUITES_FOR_A_GIT_REFERENCE",
 ] as const;
 type Tool = (typeof operations)[number];
 export type Read = (tool: Tool, args: Record<string, unknown>) => Promise<unknown>;
+
+// Only inspect the selected app's connection metadata. The content reader
+// returned by discovery must never run as part of the owner's setup action.
+export async function activeAccountId(
+  mcp: NonNullable<ReaderDeps["mcp"]>,
+  row: Account,
+  owner: Owner & { botId: string },
+) {
+  if (!row.server || row.providerRef || !["gmail", "github"].includes(row.provider))
+    throw Error("Personal source required");
+  const signal = AbortSignal.timeout(15_000);
+  const operationId = randomUUID();
+  const { accountId } = await withAbort(
+    discoverPersonalAccount(
+      mcp,
+      row.server,
+      { ...owner, ...connectedContext([row]), signal, operationId, traceId: operationId },
+      row.provider === "gmail" ? "GMAIL_FETCH_EMAILS" : "GITHUB_GET_A_PULL_REQUEST",
+      row.provider,
+    ),
+    signal,
+  );
+  return z
+    .string()
+    .regex(/^ca_[\w-]{1,120}$/)
+    .parse(accountId);
+}
 function payload(raw: unknown) {
   const response = z
     .object({
@@ -164,7 +220,7 @@ export function reader(
   };
 }
 
-export async function discoverPersonalAccount(
+export async function discoverPersonalAccounts(
   mcp: NonNullable<ReaderDeps["mcp"]>,
   server: McpServer,
   context: import("@mycellios/adapter-kit").AdapterContext,
@@ -190,7 +246,9 @@ export async function discoverPersonalAccount(
             .object({
               id: z.string().optional(),
               connected_account_id: z.string().optional(),
-              status: z.literal("ACTIVE").optional(),
+              status: z.string().optional(),
+              email: z.string().max(250).optional(),
+              name: z.string().max(250).optional(),
             })
             .nullish(),
         }),
@@ -198,39 +256,47 @@ export async function discoverPersonalAccount(
     })
     .parse(discover);
   const matches = statuses.filter(
-    (s) => s.toolkit.toLowerCase() === app && s.has_active_connection,
+    (s) => s.toolkit.toLowerCase() === app && s.has_active_connection &&
+      (s.connected_account?.status === undefined || s.connected_account.status === "ACTIVE"),
   );
-  const account = matches[0]?.connected_account;
-  const accountId = account?.connected_account_id ?? account?.id;
-  if (matches.length !== 1 || !accountId || (account?.id && account.id !== accountId))
-    throw Error("Ambiguous or missing account");
-  async function read(args: Record<string, unknown>) {
-    context.signal.throwIfAborted();
-    const data = payload(
-      await mcp.callServerTool(server, context, execute, {
-        session_id: session.id,
-        sync_response_to_workbench: false,
-        tools: [{ tool_slug: tool, arguments: args, account: accountId }],
-      }),
-    );
-    const result = z
-      .object({
-        results: z
-          .array(
-            z.object({
-              tool_slug: z.literal(tool),
-              error: z.null().optional(),
-              response: z.object({
-                successful: z.literal(true).optional(),
+  return matches.map(match => {
+    const account = match.connected_account;
+    const accountId = account?.connected_account_id ?? account?.id;
+    if (!accountId || !/^ca_[\w-]{1,120}$/.test(accountId) || (account?.id && account.id !== accountId)) throw Error("Ambiguous or missing account");
+    async function read(args: Record<string, unknown>) {
+      context.signal.throwIfAborted();
+      const data = payload(
+        await mcp.callServerTool(server, context, execute, {
+          session_id: session.id,
+          sync_response_to_workbench: false,
+          tools: [{ tool_slug: tool, arguments: args, account: accountId }],
+        }),
+      );
+      const result = z
+        .object({
+          results: z
+            .array(
+              z.object({
+                tool_slug: z.literal(tool),
                 error: z.null().optional(),
-                data: z.unknown(),
+                response: z.object({
+                  successful: z.literal(true).optional(),
+                  error: z.null().optional(),
+                  data: z.unknown(),
+                }),
               }),
-            }),
-          )
-          .length(1),
-      })
-      .parse(data);
-    return result.results[0]!.response;
-  }
-  return { accountId, read };
+            )
+            .length(1),
+        })
+        .parse(data);
+      return result.results[0]!.response;
+    }
+    return { accountId, read, label: account?.email ?? account?.name };
+  });
+}
+
+export async function discoverPersonalAccount(...args: Parameters<typeof discoverPersonalAccounts>) {
+  const accounts = await discoverPersonalAccounts(...args);
+  if (accounts.length !== 1) throw Error("Ambiguous or missing account");
+  return accounts[0]!;
 }

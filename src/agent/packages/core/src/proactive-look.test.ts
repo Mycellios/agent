@@ -74,6 +74,10 @@ describe("what a look may use", () => {
 describe("proactiveLookPrompt", () => {
   it("asks for exactly NO_RESPONSE when nothing needs the person", () => {
     expect(proactiveLookPrompt()).toContain("exactly NO_RESPONSE");
+    expect(proactiveLookPrompt()).toContain(
+      "Ignore unchanged, dismissed, answered or resolved items",
+    );
+    expect(proactiveLookPrompt()).toContain("Update the matching open scratchpad item");
     expect(proactiveLookPrompt()).not.toContain("<focus>");
   });
 

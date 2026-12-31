@@ -56,6 +56,17 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
   let tail: Promise<void> = Promise.resolve();
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   const prismaBase = {
+    user: {
+      findUnique: vi.fn(async (): Promise<{ micoDefaults: unknown }> => ({ micoDefaults: {} })),
+    },
+    userActionApprovalRule: { findMany: async () => [] },
+    spaceSettingOverride: { findUnique: async () => null },
+    mcpServer: {
+      findMany: vi.fn(async () => [
+        { id: "assigned", assignments: [], allMicos: true, revision: 1 },
+      ]),
+    },
+    connection: { findMany: vi.fn(async () => []) },
     routine: {
       deleteMany: vi.fn(async ({ where }: { where: { active: boolean; createdAt: { gte: Date } } }) => {
         const before = db.routines.length;
@@ -108,6 +119,11 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
       const mine = new Promise<void>((resolve) => (release = resolve));
       let locked = false;
       const tx = {
+        user: prismaBase.user,
+        userActionApprovalRule: prismaBase.userActionApprovalRule,
+        spaceSettingOverride: prismaBase.spaceSettingOverride,
+        mcpServer: prismaBase.mcpServer,
+        connection: prismaBase.connection,
         $queryRaw: async (strings: TemplateStringsArray) => {
           expect(strings.join("?")).toMatch(/FROM bots WHERE id = \? FOR UPDATE/);
           const before = tail;
@@ -157,6 +173,140 @@ const lookRow = (): Row => ({ id: "r1", active: true, createdAt: ago(30 * 24 * H
 
 describe("updateProactiveLook", () => {
   beforeEach(() => vi.mocked(createScheduleFromTool).mockReset());
+
+  it("starts Jarvis events alone and keeps them active after the last Outlook source is removed", async () => {
+    const m = mico();
+    routineMade(m.db);
+    const server = {
+      id: "personal", assignments: [], allMicos: true, revision: 1,
+      endpoint: "https://example.test/api/v1/mcp/mico", secretId: "oauth", slug: "jarvis", name: "Jarvis",
+    };
+    m.prisma.mcpServer.findMany.mockResolvedValue([server]);
+    const mcp = {
+      oauthConnected: async () => true,
+      listServerTools: async () => [{ name: "jarvis_chat_incoming", readOnly: true }],
+    };
+    const deps = { ...m, mcp, events: {} } as never;
+    const status = () => proactiveLookStatus(m.prisma as never, scope, on, NOW, undefined, mcp as never);
+    expect(await status()).toMatchObject({ enabled: false, jarvisAvailable: ["jchat"], jarvisSources: [] });
+    expect(await updateProactiveLook(deps, scope, { jarvisSources: ["jchat"] }, on, NOW)).toEqual({ ok: true });
+    expect(await status()).toMatchObject({ enabled: true, eventsOnly: true, nextRunAt: null, jarvisSources: ["jchat"] });
+    expect(m.db.routines[0]?.nextRunAt).toEqual(NOW);
+    for (const enabled of [true, false]) {
+      expect(await updateProactiveLook(deps, scope, { watch: { source: "outlook_mail", enabled } }, on, NOW)).toEqual({ ok: true });
+    }
+    expect(await status()).toMatchObject({ enabled: true, eventSources: [], jarvisSources: ["jchat"] });
+    expect(await updateProactiveLook(deps, scope, { jarvisSources: [] }, on, NOW)).toEqual({ ok: true });
+    expect(m.db.routines[0]).toMatchObject({ active: false, nextRunAt: null });
+    expect(m.db.routines).toHaveLength(1);
+  });
+
+  it("starts with the selected source alone, respects four independent grants and stops on last removal", async () => {
+    const m = mico({ prefs: { showPlan: false } });
+    routineMade(m.db);
+    const set = (source: "gmail" | "outlook_mail" | "calendar" | "outlook_calendar", enabled: boolean) =>
+      updateProactiveLook(m.deps, scope, { watch: { source, enabled } }, on, NOW);
+    expect(await set("gmail", true)).toEqual({ ok: true });
+    expect(m.db.prefs).toMatchObject({
+      showPlan: false,
+      proactive: { enabled: true, eventsOnly: true, eventSources: ["gmail"] },
+    });
+    expect(await proactiveLookStatus(m.prisma as never, scope, on, NOW)).toMatchObject({
+      enabled: true,
+      eventsOnly: true,
+      nextRunAt: null,
+      sourceOptions: ["gmail", "calendar", "outlook_mail", "outlook_calendar"],
+    });
+    expect(await set("calendar", true)).toEqual({ ok: true });
+    expect(await set("outlook_mail", true)).toEqual({ ok: true });
+    expect(await set("outlook_calendar", true)).toEqual({ ok: true });
+    expect(m.db.prefs).toMatchObject({ proactive: { eventSources: ["calendar", "gmail", "outlook_calendar", "outlook_mail"] } });
+    expect(await set("outlook_mail", false)).toEqual({ ok: true });
+    expect(await set("outlook_calendar", false)).toEqual({ ok: true });
+    expect(await set("gmail", false)).toEqual({ ok: true });
+    m.prisma.mcpServer.findMany.mockResolvedValue([]);
+    expect(await set("calendar", false)).toEqual({ ok: true });
+    expect(m.db.prefs).toMatchObject({ proactive: { enabled: false, eventSources: [] } });
+    expect(m.db.routines[0]).toMatchObject({ active: false, nextRunAt: null });
+    expect(createScheduleFromTool).toHaveBeenCalledOnce();
+    expect(await set("outlook_mail", true)).toMatchObject({ ok: false });
+  });
+
+  it("adds and revokes one explicit mailbox without replacing unrelated grants or baselines", async () => {
+    const m = mico({ prefs: { proactive: proactive({ eventSources: ["calendar"] }) }, routines: [lookRow()] });
+    const mcp = { callServerTool: async () => ({ structuredContent: { data: {
+      session: { id: "one" }, toolkit_connection_statuses: ["ca_one", "ca_two"].map(id => ({
+        toolkit: "gmail", has_active_connection: true, connected_account: { id },
+      })),
+    } } }) } as never;
+    const status = await proactiveLookStatus(m.prisma as never, scope, on, NOW, { mcp });
+    const options = status!.accountOptions!.filter(row => row.source === "gmail");
+    expect(options).toHaveLength(2);
+    const set = (index: number, enabled: boolean) => updateProactiveLook(m.deps, scope, {
+      watch: { source: "gmail", accountId: options[index]!.accountId, enabled },
+    }, on, NOW, { mcp });
+    expect(await set(0, true)).toEqual({ ok: true });
+    const first = "gmail:" + options[0]!.accountId;
+    const snapshot = { account: "a".repeat(64), checkedAt: NOW.toISOString(), seen: [] };
+    Object.assign(m.db.routines[0]!, { watchState: { version: 1, snapshots: { [first]: snapshot }, recentEvents: [] } });
+    expect(await set(1, true)).toEqual({ ok: true });
+    expect(m.db.routines[0]).toMatchObject({ watchState: { snapshots: { [first]: snapshot } } });
+    expect(await set(1, false)).toEqual({ ok: true });
+    expect(m.db.prefs).toMatchObject({ proactive: {
+      eventSources: ["calendar"], eventAccounts: [{ source: "gmail", accountId: options[0]!.accountId }],
+    } });
+    // An older schedule client saves the same two source names. It must not create a wildcard Gmail consent.
+    await updateProactiveLook(m.deps, scope, { eventSources: ["calendar", "gmail"] }, on, NOW);
+    expect(m.db.prefs).toMatchObject({ proactive: { eventSources: ["calendar"] } });
+    expect(await set(0, false)).toEqual({ ok: true });
+    expect(m.db.routines[0]).toMatchObject({ active: true, watchState: { snapshots: {} } });
+    expect((m.db.routines[0] as Row & { watchState: { snapshots: object } }).watchState.snapshots).toEqual({});
+  });
+
+  it("never resumes a prior pause or replaces a schedule when choosing a source", async () => {
+    const watch = { source: "calendar", enabled: true } as const;
+    const m = mico({
+      prefs: { proactive: proactive({ enabled: false }) },
+      routines: [{ ...lookRow(), active: false }],
+    });
+    expect(await updateProactiveLook(m.deps, scope, { watch }, on, NOW)).toMatchObject({
+      ok: false,
+    });
+    expect(m.prisma.routine.update).not.toHaveBeenCalled();
+    const previous = proactive({ every: "every_4h", focus: "billing", eventSources: ["gmail"] });
+    const active = mico({ prefs: { proactive: previous }, routines: [lookRow()] });
+    expect(await updateProactiveLook(active.deps, scope, { watch }, on, NOW)).toEqual({ ok: true });
+    expect(active.db.prefs).toEqual({
+      proactive: { ...previous, eventSources: ["calendar", "gmail"] },
+    });
+    expect(createScheduleFromTool).not.toHaveBeenCalled();
+  });
+
+  it("starts a daily look only once and skips a concurrent pause, edit or deletion", async () => {
+    const first = { enabled: true, every: "daily", onlyIfNew: true } as const;
+    const fresh = mico({ prefs: { showPlan: false } });
+    routineMade(fresh.db);
+    expect(await updateProactiveLook(fresh.deps, scope, first, on, NOW)).toEqual({ ok: true });
+    expect(fresh.db.prefs).toMatchObject({
+      showPlan: false,
+      proactive: { enabled: true, every: "daily" },
+    });
+    for (const item of [
+      fresh,
+      mico({ prefs: { openLoops: { enabled: false, hour: 19 } } }),
+      mico({ prefs: { proactive: proactive({ enabled: false, pausedReason: "unanswered" }) } }),
+      mico({ prefs: { proactive: proactive({ focus: "private" }) }, routines: [] }),
+      mico({ routines: [lookRow()] }),
+    ]) {
+      const before = structuredClone(item.db.prefs);
+      expect(await updateProactiveLook(item.deps, scope, first, on, NOW)).toEqual({
+        ok: false,
+        code: "busy",
+      });
+      expect(item.db.prefs).toEqual(before);
+    }
+    expect(createScheduleFromTool).toHaveBeenCalledOnce();
+  });
 
   it("refuses to turn a look on while the operator switch is off, but lets the person turn one off", async () => {
     const m = mico({ prefs: { proactive: proactive() }, routines: [lookRow()] });
@@ -274,6 +424,7 @@ describe("updateProactiveLook", () => {
     expect(m.db.routines[0]!.nextRunAt?.toISOString()).toBe("2026-12-15T09:05:00.000Z");
     expect(await proactiveLookStatus(m.prisma as never, scope, on, NOW)).toMatchObject({
       nextRunAt: "2026-12-16T08:00:00.000Z",
+      timezone: "UTC",
       eventSources: ["gmail"],
       eventFilter: "urgent requests",
       recentEvents: [],
@@ -329,6 +480,12 @@ describe("evaluateScheduledLook", () => {
   it("starts a look when the person is active and nothing holds it back", async () => {
     const m = mico({ messages: [userSaid(HOUR)] });
     expect(await evaluate(m, { proactive: proactive() })).toEqual({ run: true });
+    expect(
+      await evaluate(m, { proactive: proactive({ eventsOnly: true, eventSources: ["calendar"] }) }),
+    ).toEqual({
+      run: false,
+      reason: "paused",
+    });
   });
 
   it("does nothing while the switch is off or the setting is off, paused or unreadable", async () => {

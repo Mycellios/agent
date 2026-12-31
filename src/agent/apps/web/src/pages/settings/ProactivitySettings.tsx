@@ -1,99 +1,49 @@
+import { followUpOrigins, resumeFollowUpSync, syncAlertProfile } from "../../lib/follow-up-origins";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import type {
   AssistanceOffer,
+  Bot,
   AssistanceUpdate,
   AssistanceView,
   FollowUpSettings,
 } from "@mycellios/contracts";
-import { Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@mycellios/ui-web/components/ui/tabs";
-import { useEffect, useRef, useState } from "react";
-import { LoadingSkeleton } from "../../components/LoadingSkeleton";
+import { globalPlanHistory, globalFollowUps, nextFollowUpChange, rateAtOrigin, type GlobalOffer, type FollowUpOrigin, toggleFollowUp } from "@mycellios/contracts";
+import { Button, Disclosure, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
+import { MicoChecks } from "./MicoChecks";
+import { PrimarySources } from "./PrimarySources";
+import { morningBriefMissing } from "./MorningBriefSettings";
+import { settingsMatch, type ProactivityDestination } from "./navigation";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
+import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useSpaceRpc } from "../../lib/space-rpc";
-import { settingsMatch } from "./navigation";
 
 type Change = AssistanceUpdate["change"];
 type Save = (change: Change) => void;
-const amount = (n: number) => String(n / 1000000);
-function Budget({ view, save, busy }: { view: AssistanceView; save: Save; busy: boolean }) {
-  const { t } = useLingui();
-  const { controls, budget, spent, held, used } = view;
-  const [limit, setLimit] = useState(controls.limit === null ? "" : amount(controls.limit));
-  const [reserve, setReserve] = useState(amount(controls.reserve));
-  const valid = (v: string) => /^\d+(?:[.,]\d{1,6})?$/.test(v) && micros(v) <= 100000;
-  const micros = (v: string) => Math.round(Number(v.replace(",", ".")) * 1000000);
-  const validInput = (!limit || valid(limit)) && valid(reserve);
-  return (
-    <SettingsGroup title={t`Daily spending`}>
-      <SettingsRow
-        label={t`Follow-up limit in Credits`}
-        description={t`Leave blank to use the shared automatic memory budget. Zero allows local rules only.`}
-        control={
-          <Input
-            className="w-28"
-            inputMode="decimal"
-            aria-label={t`Follow-up limit in Credits`}
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        }
-      />
-      <SettingsRow
-        label={t`Keep for memory reviews`}
-        description={t`Credits to leave untouched in the shared budget.`}
-        control={
-          <Input
-            className="w-28"
-            inputMode="decimal"
-            aria-label={t`Keep for memory reviews`}
-            value={reserve}
-            onChange={(e) => setReserve(e.target.value)}
-          />
-        }
-      />
-      <div className="space-y-2 px-4 py-3 text-sm">
-        <p>{t`Follow-ups today: ${amount(spent)} Credits spent, ${amount(held)} reserved.`}</p>
-        <p>{t`Shared daily budget: ${amount(used)} of ${amount(budget)} Credits reserved. Resets at 00:00 UTC.`}</p>
-        {!validInput ? (
-          <p role="alert">{t`Enter 0 to 0.1 Credits with up to six decimal places.`}</p>
-        ) : micros(reserve) + used >= budget || (limit !== "" && micros(limit) <= spent + held) ? (
-          <p>{t`Only local rules can run with this budget.`}</p>
-        ) : null}
-        <Button
-          size="sm"
-          disabled={busy || !validInput}
-          onClick={() =>
-            save({
-              kind: "controls",
-              controls: {
-                ...controls,
-                limit: limit ? micros(limit) : null,
-                reserve: micros(reserve),
-              },
-              mailboxVersion: view.mailboxes.find((b) => b.id === controls.mailboxId)?.version ?? null,
-            })
-          }
-        >{t`Save budget`}</Button>
-      </div>
-    </SettingsGroup>
-  );
-}
+
 function Offer({
   item,
   save,
   busy,
   zone,
+  canPin,
 }: {
   item: AssistanceOffer;
   save: Save;
   busy: boolean;
   zone: string;
+  canPin?: boolean;
 }) {
   const { t } = useLingui();
+  const change = item.planChange;
   const [draft, setDraft] = useState(item.draft);
   const [message, setMessage] = useState("");
-  const date = (x: string | number) => new Date(x).toLocaleString(undefined, { timeZone: zone });
+  const date = (x: string | number) =>
+    new Date(x).toLocaleString(undefined, {
+      timeZone: zone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
   async function copy() {
     try {
       await navigator.clipboard.writeText(draft);
@@ -103,26 +53,55 @@ function Offer({
     }
   }
   return (
-    <article className="min-w-0 space-y-3 rounded-xl border border-border p-4 text-sm">
-      {item.generated && <p>{t`AI draft · Private`}</p>}
-      <h3 className="break-words font-medium">{item.title}</h3>
-      {(item.due || item.notBefore) && (
-        <p>
-          {date(item.due ?? item.notBefore!)} · {zone}
-        </p>
+    <Disclosure
+      collapsibleInSettings
+      className="min-w-0 text-sm"
+      summaryClassName="min-h-12 w-full justify-between gap-3 py-3 [&>svg]:shrink-0"
+      contentClassName="space-y-3 pb-4"
+      summary={
+        <span className="flex min-w-0 grow flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 break-words text-start font-medium [overflow-wrap:anywhere]">
+            {item.title}
+          </span>
+          {(item.laterUntil || item.due || item.notBefore) && (
+            <span className="text-xs text-muted-foreground">
+              {item.laterUntil
+                ? t`Snoozed until ${date(item.laterUntil)}`
+                : date(item.due ?? item.notBefore!)}
+            </span>
+          )}
+        </span>
+      }
+    >
+      {change && (
+        <div className="space-y-1 [overflow-wrap:anywhere]">
+          <p><span className="text-muted-foreground">{t`Before`} · </span>{change.before}</p>
+          <p><span className="text-muted-foreground">{t`After`} · </span>{change.after}</p>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => save({ kind: "restore", id: change.id, version: change.version })}
+          >{t`Undo`}</Button>
+        </div>
       )}
-      {item.laterUntil && <p>{t`Snoozed until ${date(item.laterUntil)}`}</p>}
-      <details>
-        <summary className="cursor-pointer">
-          {t`Sources`} ({item.sources.length})
-        </summary>
+      {item.generated && <p>{t`AI draft · Private`}</p>}
+      <Disclosure
+        collapsibleInSettings
+        summaryClassName="min-h-10 text-muted-foreground"
+        summary={
+          <span>
+            {t`Sources`} ({item.sources.length})
+          </span>
+        }
+      >
         {item.sources.map((s) => (
           <blockquote key={s.id} className="my-2 break-words border-l pl-3 text-muted-foreground">
-            {s.id.startsWith("mail:") ? t`Mail` : t`Private chat`} · {date(s.at)}
+            {s.id.startsWith("calendar:") ? t`Calendar` : s.id.startsWith("mail:") ? t`Mail` : t`Private chat`} · {date(s.at)}
             <p>{s.quote}</p>
           </blockquote>
         ))}
-      </details>
+      </Disclosure>
       <Textarea
         aria-label={t`Private draft`}
         value={draft}
@@ -133,7 +112,20 @@ function Offer({
       />
       <p className="text-xs text-muted-foreground">{t`Edits stay here until you leave. Nothing is sent.`}</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={!draft.trim()} onClick={() => void copy()}>{t`Copy draft`}</Button>
+        <Button
+          size="sm"
+          disabled={!draft.trim()}
+          onClick={() => void copy()}
+        >{t`Copy draft`}</Button>
+        {canPin && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={!!item.pinned}
+            disabled={busy}
+            onClick={() => save({ kind: "pin", id: item.id, enabled: !item.pinned })}
+          >{item.pinned ? t`Unpin` : t`Pin`}</Button>
+        )}
         {(
           [
             ["later", t`Later · 2 hours`],
@@ -147,7 +139,9 @@ function Offer({
             size="sm"
             variant="ghost"
             disabled={
-              busy || (action === "useful" && item.useful) || (action === "later" && !!item.laterUntil)
+              busy ||
+              (action === "useful" && item.useful) ||
+              (action === "later" && !!item.laterUntil)
             }
             onClick={() => save({ kind: "rate", id: item.id, action })}
           >
@@ -156,98 +150,213 @@ function Offer({
         ))}
       </div>
       <span role="status">{message}</span>
-    </article>
+    </Disclosure>
   );
 }
+
+type Section = "connections" | "alerts" | "list";
+const summaryClass = "min-h-12 w-full justify-between text-sm font-medium";
+const detailClass = "pb-2 text-sm";
+const hour = (value: number) => String(value).padStart(2, "0") + ":00";
+
 export function ProactivitySettings({
+  bots: spaceBots = [],
   openList = false,
-  onLeaveList,
   searchTarget,
+  onLeaveList,
+  onOpenWorkspace,
   onBusyChange,
 }: {
-  searchTarget?: string;
-  onBusyChange?: (busy: boolean) => void;
+  bots?: Bot[];
   openList?: boolean;
+  searchTarget?: string;
   onLeaveList?: () => void;
+  onOpenWorkspace?: (id: string, target: ProactivityDestination) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useLingui();
   const client = useSpaceRpc();
-  const [tab, setTab] = useState(openList ? "list" : "topics");
-  useEffect(() => {
-    if (openList) {
-      setTab("list");
-      return;
-    }
-    if (!searchTarget) return;
-    const targets = [
-      ["sources", [t`Sources`, t`Read replies and approvals in Gmail`, t`GitHub checks`, t`Private AI drafts`, "gmail github drafts mailbox composio fuentes buzón borradores"]],
-      ["alerts", [t`Alerts`, t`Private alerts`, t`Send me suggestions`, t`Time zone`, "timing alerts suggestions horario avisos alertas sugerencias zona horaria"]],
-      ["list", [t`Follow-ups`, t`Private follow-ups`, "history historial"]],
-    ] as const;
-    const match = targets.find(([, labels]) => settingsMatch({ label: labels.join(" ") }, searchTarget));
-    setTab(match?.[0] ?? "topics");
-  }, [openList, searchTarget]);
+  const [section, setSection] = useState<Section | null>(openList ? "list" : null);
+  const [chosen, setChosen] = useState("");
+  const [listClient, setListClient] = useState<typeof client | null>(null);
+
   const [loaded, setLoaded] = useState<{
     client: typeof client;
     view: AssistanceView;
   } | null>(null);
-  const [account, setAccount] = useState("");
-  const [queued, setQueued] = useState(false);
+  const [legacy, setLegacy] = useState<{ client: typeof client; ids: Set<string> } | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [fetching, setBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [stale, setStale] = useState(false);
+  const busy = fetching || updating || stale;
+  useEffect(() => {
+    onBusyChange?.(fetching || updating);
+    return () => onBusyChange?.(false);
+  }, [fetching, updating, onBusyChange]);
+  const [sources, setSources] = useState<{ view: AssistanceView; others: FollowUpOrigin[] }>();
   const request = useRef(0);
-  async function refresh(change?: Change) {
+  const pendingProfile = useRef<string | null>(null);
+  function finishProfile(userId: string) {
+    // Closing Settings cancels list discovery. A confirmed edit must still
+    // reach the other signed-in servers, without keeping their lists open.
+    void resumeFollowUpSync(client, userId, AbortSignal.timeout(8000)).catch(() => undefined);
+  }
+  async function refresh(change?: Change, origin?: FollowUpOrigin) {
     const current = ++request.current;
     setBusy(true);
     setError("");
     try {
+      if (origin && change) await rateAtOrigin(origin, change);
       const view =
-        change && loaded?.client === client
+        !origin && change && loaded?.client === client
           ? await client.preferences.updateAssistance({
               revision: loaded.view.revision,
               change,
             })
           : await client.preferences.assistance();
+      if (!origin && view.profileUserId && (change?.kind === "topics" || change?.kind === "alerts")) {
+        if (current === request.current) pendingProfile.current = view.profileUserId;
+        else finishProfile(view.profileUserId);
+      }
       if (current === request.current) {
         setLoaded({ client, view });
-        setQueued(change?.kind === "check");
+        setStale(false);
       }
-    } catch {
+    } catch (cause) {
+      // Servers from before private follow-ups can still manage existing
+      // schedules. Only use their owner-scoped Mico list on NOT_FOUND.
+      if (!change && !loaded && current === request.current && morningBriefMissing(cause)) {
+        const micos = await client.preferences.micos().catch(() => null);
+        if (micos && current === request.current) {
+          setLegacy({ client, ids: new Set(micos.bots.map((item) => item.id)) });
+          return;
+        }
+      }
       if (current === request.current) {
-        setError(t`Could not refresh proactivity. Reload to see the latest settings.`);
-        setLoaded(null);
+        setStale(true);
+        setError(
+          change?.kind === "activeAccount"
+            ? t`Could not verify a single active account. Check the connection and reload.`
+            : t`Could not refresh proactivity. Reload to see the latest settings.`,
+        );
       }
     } finally {
       if (current === request.current) setBusy(false);
     }
   }
   useEffect(() => {
+    setSection(openList ? "list" : null);
+    setChosen("");
+    setListClient(null);
+    setLegacy(null);
     void refresh();
     return () => {
       request.current++;
+      if (pendingProfile.current) finishProfile(pendingProfile.current);
+      pendingProfile.current = null;
     };
   }, [client]);
-  const view = loaded?.client === client ? loaded.view : null;
-  const saving = busy && view !== null;
-  useEffect(() => { onBusyChange?.(saving); }, [onBusyChange, saving]);
-  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-  const noticeId = view?.noticeId;
   useEffect(() => {
-    if (tab !== "list" || !noticeId) return;
+    if (openList) {
+      setSection("list");
+      return;
+    }
+    if (!searchTarget) return;
+    const targets = [
+      ["connections", [t`Connections`, t`Sources`, "accounts apps gmail outlook calendar github drafts mailbox composio jarvis jmail jchat conexiones cuentas calendario correo fuentes buzón borradores"]],
+      ["alerts", [t`Alerts`, t`Send me suggestions`, t`Time zone`, "timing alerts suggestions horario avisos alertas sugerencias zona horaria"]],
+      ["list", [t`Pending items`, t`Private follow-ups`, "history historial pendientes seguimientos"]],
+    ] as const;
+    const match = targets.find(([, labels]) => settingsMatch({ label: labels.join(" ") }, searchTarget));
+    setSection(match?.[0] ?? null);
+  }, [client, openList, searchTarget]);
+  const view = loaded?.client === client ? loaded.view : null;
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    if (!view) return;
+    const now = Date.now();
+    const next = nextFollowUpChange(view, sources?.view === view ? sources.others : [], now);
+    if (!next) return;
+    const timer = setTimeout(() => setClock(value => value + 1), Math.min(2_147_483_647, next - now));
+    return () => clearTimeout(timer);
+  }, [view, sources, clock]);
+  useEffect(() => {
+    if (!view || busy) return;
+    let refreshing = false;
+    const resume = () => {
+      if (!refreshing && document.visibilityState === "visible") {
+        refreshing = true;
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("mycellios:follow-up-profile", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("mycellios:follow-up-profile", resume);
+    };
+  }, [view, busy, client]);
+  useEffect(() => {
+    if (!view) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const current = request.current;
+    const active = () => !controller.signal.aborted && current === request.current;
+    void followUpOrigins(client, controller.signal, view.profileUserId).then(async others => {
+      if (!active()) return;
+      const fresh = await syncAlertProfile(view, others, controller.signal, client);
+      if (!active()) return;
+      pendingProfile.current = null;
+      if (fresh) {
+        setLoaded(previous => previous?.client === client && previous.view === view ? { client, view: fresh } : previous);
+      } else setSources({ view, others });
+    }).catch(() => undefined);
+    return () => { clearTimeout(timeout); controller.abort(); };
+  }, [view, client]);
+  const noticeId = view?.noticeId;
+  const listVisible = section === "list" && !!view && !stale;
+  useEffect(() => {
+    if (!listVisible) return;
+    setListClient(client);
+    if (!noticeId) return;
     window.dispatchEvent(new CustomEvent("mycellios:follow-up-read", { detail: noticeId }));
     void client.preferences.followUpNotice({ action: "read", id: noticeId }).catch(() => undefined);
-  }, [tab, noticeId, client]);
-  if (error)
+  }, [listVisible, noticeId, client]);
+  const failure = error && (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      {error}{" "}
+      <Button size="sm" disabled={fetching} onClick={() => void refresh()}>{t`Reload`}</Button>
+    </div>
+  );
+  if (!view && legacy?.client === client) {
+    const bots = spaceBots.filter((bot) => legacy.ids.has(bot.id));
     return (
-      <div role="alert">
-        {error} <Button size="sm" onClick={() => void refresh()}>{t`Reload`}</Button>
+      <div className="rk-proactivity">
+        <MicoChecks
+          bots={bots}
+          chosen={chosen}
+          onChoose={setChosen}
+          disabled={busy}
+          onOpenWorkspace={onOpenWorkspace}
+          onBusyChange={setUpdating}
+          onRefresh={() => void refresh()}
+        />
       </div>
     );
-  if (!view) return <LoadingSkeleton layout="settings" />;
+  }
+  if (!view) return failure || <LoadingSkeleton layout="settings" />;
   const { settings, controls, primaryId, mailboxes, bots } = view;
-  const activeWatches = view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ?? 0;
+  const activeWatches =
+    view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ?? 0;
   const primary = bots.find((b) => b.id === primaryId);
-  const save: Save = (change) => void refresh(change);
+  const save: Save = (change) => {
+    if (!busy) void refresh(change);
+  };
   function topics(patch: Partial<FollowUpSettings>) {
     save({
       kind: "topics",
@@ -279,475 +388,402 @@ export function ProactivitySettings({
     useful: t`Useful`,
     dismiss: t`Dismissed`,
   };
-  const zones = Array.from(new Set([view.zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]));
+  const owned = spaceBots.filter((bot) => bots.some((item) => item.id === bot.id));
+  const time = (value: string | number) =>
+    new Date(value).toLocaleString(undefined, {
+      timeZone: view.zone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const others = sources?.view === view ? sources.others : [];
+  const planHistory = globalPlanHistory(view, others);
+  const { first, more, later } = globalFollowUps(view, others, Date.now());
+  const hasOffers = first.length + more.length + later.length > 0;
+  const offer = ({item, key, origin}: GlobalOffer) => (
+    <Offer
+      key={JSON.stringify([key, item.planChange?.version])}
+      item={item}
+      save={origin ? change => void refresh(change, origin) : save}
+      busy={busy}
+      canPin={(origin?.view ?? view).canPin}
+      zone={origin?.view.zone ?? view.zone}
+    />
+  );
+
+  function expand(next: Section, open: boolean) {
+    if (fetching || updating) return;
+    setSection(open ? next : null);
+    if (openList && (!open || next !== "list")) onLeaveList?.();
+  }
+  const showList =
+    section === "list" ||
+    !!noticeId ||
+    hasOffers ||
+    planHistory.length > 0 ||
+    view.history.length > 0 ||
+    !!view.watches?.length;
+  const alerts = view.alertsEnabled ?? (!primary || controls.contact);
+  const range = hour(settings.startHour) + " – " + hour(settings.endHour);
   return (
-    <div className="min-w-0 space-y-5" data-testid="proactivity-settings">
+    <div className="rk-proactivity min-w-0 space-y-4" data-testid="proactivity-settings">
+      {failure}
       <SettingsGroup>
         <SettingsRow
-          label={t`Follow up across all Micos`}
-          description={t`Pause reviews and alerts across your account. A primary Mico limits this Space to its own private chats.`}
+          layout="inline"
+          label={t`Automatic follow-ups`}
+          description={
+            !settings.enabled
+              ? t`Paused`
+              : view.confirm
+                ? undefined
+                : !view.available
+                  ? t`Checks are paused. Review automatic memory, Mico permissions and server availability.`
+                  : primary && !view.includeOtherMicos
+                    ? t`Private chats` + " · " + primary.name
+                    : t`Your Micos spot deadlines and pending replies in private chats.`
+          }
           control={
             <Switch
-              aria-label={t`Follow up across all Micos`}
+              aria-label={t`Automatic follow-ups`}
               disabled={busy}
               checked={settings.enabled}
-              onCheckedChange={(enabled) => topics({ enabled })}
+              onCheckedChange={(enabled) => topics(toggleFollowUp(settings, "enabled", enabled))}
             />
           }
         />
-      </SettingsGroup>
-      {(!settings.enabled || !view.available) && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {!settings.enabled
-            ? t`Proactivity is paused.`
-            : t`Checks are paused. Review automatic memory, Mico permissions and server availability.`}
-        </p>
-      )}
-      <Tabs
-        className="@container min-w-0 gap-5"
-        value={tab}
-        onValueChange={(key) => {
-          if (typeof key !== "string") return;
-          setTab(key);
-          if (openList && key !== "list") onLeaveList?.();
-        }}
-      >
-        <TabsList aria-label={t`Proactivity`} className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto @min-[560px]:grid-cols-4">
-          {([
-            ["topics", t`Topics`],
-            ["list", t`Follow-ups`],
-            ["alerts", t`Alerts`],
-            ["sources", t`Sources`],
-          ] as const).map(([key, label]) => (
-            <TabsTrigger key={key} value={key} className="min-h-11 min-w-0 whitespace-normal wrap-anywhere">
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent keepMounted value="topics" className="min-w-0 space-y-5">
-          <SettingsGroup title={t`Topics`}>
-            {(["commitment", "waiting", "goal", "idea"] as const).map((key) => (
-              <SettingsRow
-                key={key}
-                label={labels[key]}
-                control={
-                  <Switch
-                    aria-label={labels[key]}
-                    disabled={busy}
-                    checked={settings[key]}
-                    onCheckedChange={(value) => topics({ [key]: value })}
-                  />
-                }
-              />
-            ))}
-          </SettingsGroup>
-          <SettingsGroup title={t`Primary Mico`}>
-            <SettingsRow
-              label={t`Mico for this Space`}
-              description={t`Switching clears feedback and mailbox access. Suggestions start in Follow-ups only. Without a primary Mico, regular deadline reminders continue.`}
-              control={
-                <OptionSelect
-                  aria-label={t`Primary Mico`}
-                  disabled={busy}
-                  value={primary?.id ?? ""}
-                  options={[
-                    { value: "", label: t`None` },
-                    ...bots.map((b) => ({
-                      value: b.id,
-                      label: `${b.name} · ${b.model}`,
-                    })),
-                  ]}
-                  onValueChange={(id) =>
-                    save({
-                      kind: "select",
-                      botId: id || null,
-                      version: bots.find((b) => b.id === id)?.version ?? null,
-                    })
-                  }
-                />
-              }
-            />
-            {view.confirm && (
-              <div className="space-y-2 p-4">
-                <p>{t`Your Mico or model changed. Confirm your selection to resume.`}</p>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    save({
-                      kind: "select",
-                      botId: primary?.id ?? null,
-                      version: primary?.version ?? null,
-                    })
-                  }
-                >
-                  {primary ? t`Confirm Mico` : t`Clear selection`}
-                </Button>
-              </div>
-            )}
-          </SettingsGroup>
-          {primary && !view.confirm && (
-            <Budget
-              key={JSON.stringify([primaryId, controls.limit, controls.reserve])}
-              view={view}
-              save={save}
-              busy={busy}
-            />
-          )}
-          <p className="text-sm text-muted-foreground">{t`After a minute of inactivity, up to 12 main chat reviews per day share the automatic memory budget. Local checks compare recent private plans without additional model calls.`}</p>
-        </TabsContent>
-        <TabsContent keepMounted value="list" className="min-w-0 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p>{t`Private follow-ups`}</p>
-            {view.canCheck && (
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => save({ kind: "check" })}
-              >{t`Check now`}</Button>
-            )}
+        {view.confirm && (
+          <div className="space-y-2 p-4">
+            <p>{t`Your Mico or model changed. Confirm your selection to resume.`}</p>
             <Button
               size="sm"
-              variant="outline"
               disabled={busy}
-              onClick={() => void refresh()}
-            >{t`Refresh`}</Button>
-          </div>
-          {queued && <p role="status">{t`Check queued. Refresh to see the result.`}</p>}
-          {view.githubId && (
-            <details>
-              <summary>
-                {t`Watched pull requests`} ·{" "}
-                {activeWatches}/5
-              </summary>
-              {!view.watches?.length && (
-                <p>{t`Share a GitHub pull request link in your private chat to start watching.`}</p>
-              )}
-              {view.watches?.map((w) => {
-                const active = !w.stopped && w.until > Date.now();
-                return (
-                  <SettingsRow
-                    key={w.id}
-                    label={w.id}
-                    description={
-                      w.closed
-                        ? t`Closed`
-                        : !active
-                          ? t`Stopped`
-                          : w.error
-                            ? t`Check repository access and reconnect GitHub.`
-                            : w.next
-                              ? t`Next check · ${new Date(w.next).toLocaleString()}`
-                              : t`Pending`
-                    }
-                    control={
-                      !w.closed && (
-                        <Button
-                          size="sm"
-                          disabled={busy || (!active && activeWatches >= 5)}
-                          onClick={() => save({ kind: "watch", id: w.id, enabled: !active })}
-                        >
-                          {active ? t`Stop watching` : t`Watch again for seven days`}
-                        </Button>
-                      )
-                    }
-                  />
-                );
-              })}
-            </details>
-          )}
-          {!view.offers.length && (
-            <p className="text-sm text-muted-foreground">
-              {primary
-                ? t`No follow-ups right now.`
-                : t`Choose a primary Mico in Topics to see private suggestions.`}
-            </p>
-          )}
-          {view.offers.map((item) => (
-            <Offer key={`${item.id}:${!!item.generated}`} item={item} save={save} busy={busy} zone={view.zone} />
-          ))}
-          {view.history.length > 0 && (
-            <SettingsGroup title={t`History · 14 days`}>
-              {view.history
-                .slice()
-                .reverse()
-                .map((r, i) => (
-                  <SettingsRow
-                    key={i}
-                    label={labels[r.kind]}
-                    description={new Date(r.at).toLocaleString(undefined, {
-                      timeZone: view.zone,
-                    })}
-                    control={actions[r.action]}
-                  />
-                ))}
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => save({ kind: "reset" })}
-              >{t`Reset feedback and stopped types`}</Button>
-            </SettingsGroup>
-          )}
-        </TabsContent>
-        <TabsContent value="alerts" className="min-w-0 space-y-5">
-        <SettingsGroup title={t`Private alerts`}>
-          {primary && !view.confirm && (
-            <>
-              <SettingsRow
-                label={t`Send me suggestions`}
-                description={
-                  !view.notify
-                    ? t`Notifications are paused for this Mico.`
-                    : controls.contact
-                      ? t`Messages go to your private main chat.`
-                      : t`Follow-ups only`
-                }
-                control={
-                  <Switch
-                    aria-label={t`Send me suggestions`}
-                    disabled={busy}
-                    checked={controls.contact}
-                    onCheckedChange={(contact) => control({ contact })}
-                  />
-                }
-              />
-              <SettingsRow
-                label={t`Timing`}
-                description={t`Urgent conflicts can arrive sooner. Feedback and unanswered suggestions adjust the wait.`}
-                control={
-                  <OptionSelect
-                    aria-label={t`Timing`}
-                    disabled={busy}
-                    value={controls.pace}
-                    options={[
-                      { value: "quiet", label: t`Quiet · 60 min` },
-                      { value: "normal", label: t`Normal · 30 min` },
-                      { value: "active", label: t`Active · 15 min` },
-                    ]}
-                    onValueChange={(pace) => control({ pace: pace as typeof controls.pace })}
-                  />
-                }
-              />
-            </>
-          )}
-          {(
-            [
-              ["startHour", t`Alerts from`],
-              ["endHour", t`Alerts until`],
-            ] as const
-          ).map(([key, label]) => (
-            <SettingsRow
-              key={key}
-              label={label}
-              control={
-                <OptionSelect
-                  aria-label={label}
-                  disabled={busy}
-                  value={String(settings[key])}
-                  options={Array.from({ length: 25 }, (_, i) => i)
-                    .filter((i) => (key === "startHour" ? i < settings.endHour : i > settings.startHour))
-                    .map((i) => ({
-                      value: String(i),
-                      label: `${String(i).padStart(2, "0")}:00`,
-                    }))}
-                  onValueChange={(v) => topics({ [key]: Number(v) })}
-                />
+              onClick={() =>
+                save({
+                  kind: "select",
+                  botId: primary?.id ?? null,
+                  version: primary?.version ?? null,
+                })
               }
-            />
-          ))}
-          <SettingsRow
-            label={t`Time zone`}
-            control={
-              <OptionSelect
-                aria-label={t`Time zone`}
-                disabled={busy || !primary || view.confirm}
-                value={view.zone}
-                options={zones.map((zone) => ({ value: zone, label: zone }))}
-                onValueChange={(zone) => save({ kind: "topics", settings, zone })}
-              />
-            }
-          />
-        </SettingsGroup>
-        </TabsContent>
-        <TabsContent value="sources" className="min-w-0 space-y-5">
-        <SettingsGroup title={t`Sources`}>
-          <SettingsRow
-            label={t`Private chats`}
-            description={t`Only your own messages with the primary Mico. Shared and external chats are excluded.`}
-            control={primary?.name ?? t`No primary Mico`}
-          />
-          <SettingsRow
-            label={t`Read replies and approvals in Gmail`}
-            description={t`Enable a proactive look for this Mico and connect Gmail first. Selecting a mailbox allows read-only checks of matching threads and Sent. Nothing is sent.`}
-            control={
-              <OptionSelect
-                aria-label={t`Read replies and approvals in Gmail`}
-                disabled={busy || !primary || view.confirm}
-                value={controls.mailboxId ?? ""}
-                options={[
-                  { value: "", label: t`Off` },
-                  ...mailboxes
-                    .filter((b) => !b.personal || b.id === controls.mailboxId)
-                    .map((b) => ({ value: b.id, label: b.name })),
-                ]}
-                onValueChange={(id) => control({ mailboxId: id || null })}
-              />
-            }
-          />
-          <SettingsRow
-            label={t`Mailbox status`}
-            description={view.checkedAt ? new Date(view.checkedAt).toLocaleString() : undefined}
-            control={
-              {
-                off: t`Off`,
-                pending: t`Waiting for a matching plan`,
-                checked: t`Checked`,
-                unavailable: t`Check Replies, the proactive look and Gmail access.`,
-              }[view.mailStatus]
-            }
-          />
-          {primary && !view.confirm && (
+            >
+              {primary ? t`Confirm Mico` : t`Clear selection`}
+            </Button>
+          </div>
+        )}
+
+        {owned.length > 0 && (
+          <Disclosure
+            collapsibleInSettings
+            open={section === "connections"}
+            onOpenChange={(open) => expand("connections", open)}
+            disabled={fetching || updating}
+            summary={t`Connections`}
+            summaryClassName={summaryClass}
+            contentClassName={detailClass}
+          >
+            {section === "connections" && (
+              <MicoChecks
+                bots={owned}
+                chosen={chosen}
+                onChoose={setChosen}
+                primaryId={primaryId}
+                paused={!settings.enabled}
+                disabled={fetching || stale}
+                onOpenWorkspace={onOpenWorkspace}
+                onBusyChange={setUpdating}
+                onRefresh={() => void refresh()}
+              >
+                {(id) =>
+                  !view.confirm &&
+                  (primaryId || view.canConnectChat) && (
+                    <PrimarySources
+                      key={id}
+                      botId={id}
+                      view={view}
+                      busy={busy}
+                      save={save}
+                      control={control}
+                    />
+                  )
+                }
+              </MicoChecks>
+            )}
+          </Disclosure>
+        )}
+        <Disclosure
+          collapsibleInSettings
+          open={section === "alerts"}
+          onOpenChange={(open) => expand("alerts", open)}
+          disabled={fetching || updating}
+          summary={
+            <span className="flex grow items-center justify-between gap-3">
+              {t`Alerts`}
+              {section !== "alerts" && (
+                <span className="text-muted-foreground tabular-nums" dir="ltr">
+                  {alerts ? range : t`Off`}
+                </span>
+              )}
+            </span>
+          }
+          summaryClassName={summaryClass}
+          contentClassName={detailClass}
+        >
+          {section === "alerts" && (
             <>
-              <SettingsRow
-                label={t`Private AI drafts`}
-                description={t`Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests.`}
-                control={
-                  <Switch
-                    aria-label={t`Private AI drafts`}
-                    disabled={busy || (!view.drafts && controls.limit === 0)}
-                    checked={!!view.drafts}
-                    onCheckedChange={(enabled) => save({ kind: "drafts", enabled })}
-                  />
-                }
-              />
-              <SettingsRow
-                label={t`GitHub checks`}
-                description={t`Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only.`}
-                control={
-                  <OptionSelect
-                    aria-label={t`GitHub checks`}
-                    disabled={busy || (!settings.waiting && !view.githubId)}
-                    options={[
-                      { value: "", label: t`Off` },
-                      ...(view.githubAccounts ?? [])
-                        .filter((a) => !a.personal || a.id === view.githubId)
-                        .map((a) => ({ value: a.id, label: a.name })),
-                    ]}
-                    value={view.githubId ?? ""}
-                    onValueChange={(id) =>
-                      save({
-                        kind: "github",
-                        id: id || null,
-                        version: view.githubAccounts?.find((a) => a.id === id)?.version ?? null,
-                      })
-                    }
-                  />
-                }
-              />
-              {view.githubId && (
+              {(view.alertsEnabled !== undefined || primary) && !view.confirm && (
                 <SettingsRow
-                  label={
-                    view.githubAvailable
-                      ? t`GitHub connected`
-                      : t`Check Replies, the proactive look and GitHub access.`
+                  layout="inline"
+                  label={t`Send me suggestions`}
+                  description={
+                    primary && settings.enabled && alerts && !view.notify
+                      ? t`Notifications are paused for this Mico.`
+                      : undefined
                   }
                   control={
-                    <Button
+                    <Switch
+                      aria-label={t`Send me suggestions`}
                       disabled={busy}
-                      onClick={() => save({ kind: "github", id: null, version: null })}
-                    >{t`Disconnect GitHub checks`}</Button>
+                      checked={alerts}
+                      onCheckedChange={(enabled) =>
+                        view.alertsEnabled !== undefined
+                          ? save({ kind: "alerts", enabled })
+                          : control({ contact: enabled })
+                      }
+                    />
                   }
                 />
               )}
-              {[...mailboxes, ...(view.githubAccounts ?? [])].some((a) => a.personal) && (
+              {alerts && (
                 <>
                   <SettingsRow
-                    label={t`Personal Composio`}
-                    description={t`Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used.`}
+                    label={t`Alert hours`}
+                    layout="inline"
                     control={
-                      <Input
-                        aria-label={t`Connected account ID`}
-                        placeholder="ca_…"
-                        value={account}
-                        onChange={(e) => setAccount(e.target.value.trim())}
-                      />
+                      <div className="rk-alert-hours flex min-w-0 items-center gap-2" dir="ltr">
+                        {(
+                          [
+                            ["startHour", t`Alerts from`],
+                            ["endHour", t`Alerts until`],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <Fragment key={key}>
+                            {key === "endHour" && (
+                              <span className="text-muted-foreground" aria-hidden="true">
+                                –
+                              </span>
+                            )}
+                            <OptionSelect
+                              aria-label={label}
+                              disabled={busy}
+                              value={String(settings[key])}
+                              options={Array.from({ length: 25 }, (_, i) => i)
+                                .filter((i) =>
+                                  key === "startHour"
+                                    ? i < settings.endHour
+                                    : i > settings.startHour,
+                                )
+                                .map((i) => ({
+                                  value: String(i),
+                                  label: String(i).padStart(2, "0") + ":00",
+                                }))}
+                              onValueChange={(v) => topics({ [key]: Number(v) })}
+                            />
+                          </Fragment>
+                        ))}
+                      </div>
                     }
                   />
-                  {[...mailboxes, ...(view.githubAccounts ?? [])]
-                    .filter((a) => a.personal)
-                    .map((a) => (
-                      <Button
-                        key={a.id}
-                        disabled={busy || !settings.waiting || !/^ca_[\w-]{1,120}$/.test(account)}
-                        onClick={() => {
-                          save({
-                            kind: mailboxes.includes(a) ? "personalMail" : "github",
-                            account,
-                            id: a.id,
-                            version: a.version,
-                          });
-                          setAccount("");
-                        }}
-                      >
-                        {mailboxes.includes(a) ? t`Use Gmail` : t`Use GitHub`} · {a.name}
-                      </Button>
-                    ))}
-                </>
-              )}
-              {controls.mailboxId && (
-                <>
-                  <SettingsRow
-                    label={t`Find messages I owe a reply to`}
-                    description={t`Check recent inbox messages and Sent. Only the subject appears in your private suggestions.`}
-                    control={
-                      <Switch
-                        aria-label={t`Find messages I owe a reply to`}
-                        checked={!!view.inbox}
-                        disabled={busy || (!view.inbox && view.mailStatus === "unavailable")}
-                        onCheckedChange={(enabled) => save({ kind: "inbox", enabled })}
-                      />
-                    }
-                  />
-                  <SettingsRow
-                    label={t`Instant mailbox signal`}
-                    description={t`Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes.`}
-                    control={
-                      <Button
-                        disabled={busy || view.mailStatus === "unavailable"}
-                        onClick={() => save({ kind: "signal", enabled: true })}
-                      >
-                        {view.signalEnabled ? t`Rotate key` : t`Create key`}
-                      </Button>
-                    }
-                  />
-                  {view.signalKey && (
-                    <Input
-                      aria-label={t`Signal key`}
-                      readOnly
-                      value={view.signalKey}
-                      onFocus={(e) => e.target.select()}
+
+                  {(primary || view.profileAt !== undefined) && !view.confirm && (
+                    <SettingsRow
+                      layout="inline"
+                      label={t`Time zone`}
+                      control={
+                        <OptionSelect
+                          aria-label={t`Time zone`}
+                          disabled={busy}
+                          value={view.zone}
+                          options={Array.from(
+                            new Set([
+                              view.zone,
+                              "UTC",
+                              ...(Intl.supportedValuesOf?.("timeZone") ?? []),
+                            ]),
+                          ).map((zone) => ({ value: zone, label: zone }))}
+                          onValueChange={(zone) => save({ kind: "topics", settings, zone })}
+                        />
+                      }
                     />
-                  )}
-                  {view.signalEnabled && (
-                    <Button
-                      disabled={busy}
-                      onClick={() => save({ kind: "signal", enabled: false })}
-                    >{t`Disable instant signal`}</Button>
                   )}
                 </>
               )}
             </>
           )}
-          {controls.mailboxId && (
-            <Button
-              variant="ghost"
-              disabled={busy || view.confirm}
-              onClick={() => control({ mailboxId: null })}
-            >{t`Remove mailbox`}</Button>
+        </Disclosure>
+      </SettingsGroup>
+      {showList && (
+        <Disclosure
+          collapsibleInSettings
+          open={section === "list"}
+          onOpenChange={(open) => expand("list", open)}
+          disabled={fetching || updating}
+          summary={
+            <span className="flex grow items-center justify-between gap-3">
+              {t`Pending items`}
+              {first.length + more.length > 0 && (
+                <span className="tabular-nums text-muted-foreground">
+                  {first.length + more.length}
+                </span>
+              )}
+            </span>
+          }
+          summaryClassName={summaryClass + " px-4"}
+          contentClassName="min-w-0 space-y-3"
+        >
+          {(section === "list" || listClient === client) && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="grow truncate text-sm font-medium">
+                  {[...first, ...more, ...later].some(row => row.origin || row.item.id.startsWith("meeting:") ||
+                    (row.item.sourceBotId && row.item.sourceBotId !== primaryId))
+                    ? t`Private follow-ups`
+                    : primary?.name ?? t`Private follow-ups`}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void refresh()}
+                >{t`Refresh`}</Button>
+              </div>
+              {view.githubId && (
+                <Disclosure
+                  collapsibleInSettings
+                  summaryClassName="min-h-11 w-full justify-between"
+                  summary={
+                    <span>
+                      {t`Watched pull requests`} · {activeWatches}/5
+                    </span>
+                  }
+                >
+                  {!view.watches?.length && (
+                    <p>{t`Share a GitHub pull request link in your private chat to start watching.`}</p>
+                  )}
+                  {view.watches?.map((w) => {
+                    const active = !w.stopped && w.until > Date.now();
+                    return (
+                      <SettingsRow
+                        key={w.id}
+                        label={w.id}
+                        description={
+                          w.closed
+                            ? t`Closed`
+                            : !active
+                              ? t`Stopped`
+                              : w.error
+                                ? t`Check repository access and reconnect GitHub.`
+                                : w.next
+                                  ? t`Next check · ${time(w.next)}`
+                                  : t`Pending`
+                        }
+                        control={
+                          !w.closed && (
+                            <Button
+                              size="sm"
+                              disabled={busy || (!active && activeWatches >= 5)}
+                              onClick={() => save({ kind: "watch", id: w.id, enabled: !active })}
+                            >
+                              {active ? t`Stop watching` : t`Watch again for seven days`}
+                            </Button>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </Disclosure>
+              )}
+              {!hasOffers && (
+                <p className="text-sm text-muted-foreground">{t`No follow-ups right now.`}</p>
+              )}
+              {first.length > 0 && <SettingsGroup>{first.map(offer)}</SettingsGroup>}
+              {more.length > 0 && (
+                <Disclosure
+                  collapsibleInSettings
+                  summaryClassName="min-h-11 w-full justify-between"
+                  summary={
+                    <span>
+                      {t`More follow-ups`} · {more.length}
+                    </span>
+                  }
+                >
+                  <SettingsGroup>{more.map(offer)}</SettingsGroup>
+                </Disclosure>
+              )}
+              {later.length > 0 && (
+                <Disclosure
+                  collapsibleInSettings
+                  summaryClassName="min-h-11 w-full justify-between"
+                  summary={
+                    <span>
+                      {t`Later`} · {later.length}
+                    </span>
+                  }
+                >
+                  <SettingsGroup>{later.map(offer)}</SettingsGroup>
+                </Disclosure>
+              )}
+              {(planHistory.length > 0 || view.history.length > 0) && (
+                <Disclosure
+                  collapsibleInSettings
+                  summaryClassName="min-h-11 w-full justify-between"
+                  summary={t`History · 14 days`}
+                >
+                  <SettingsGroup>
+                    {planHistory.map(({ change, origin, key }) => (
+                      <SettingsRow
+                        key={key}
+                        label={change.title}
+                        description={
+                          <>
+                            {change.kind === "cancelled" ? t`Cancelled` : t`Completed`} · {time(change.at)}
+                            <br />
+                            {change.before} → {change.after}
+                          </>
+                        }
+                        control={
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => void refresh({ kind: "restore", id: change.id, version: change.version }, origin)}
+                          >{t`Reopen`}</Button>
+                        }
+                      />
+                    ))}
+                    {view.history
+                      .slice()
+                      .reverse()
+                      .map((r, i) => (
+                        <SettingsRow
+                          key={i}
+                          label={labels[r.kind]}
+                          description={time(r.at)}
+                          control={actions[r.action]}
+                        />
+                      ))}
+                    {view.history.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => save({ kind: "reset" })}
+                      >{t`Reset feedback and stopped types`}</Button>
+                    )}
+                  </SettingsGroup>
+                </Disclosure>
+              )}
+            </>
           )}
-        </SettingsGroup>
-        </TabsContent>
-      </Tabs>
+        </Disclosure>
+      )}
     </div>
   );
 }

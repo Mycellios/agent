@@ -7,7 +7,9 @@ import { connectorSource, currentLook, immediateLook, JARVIS_TRIAGE, jarvisLookF
 import { bindGymRun, gymAction, gymBot } from "./mico-direction-proof.js";
 import { bindCentinelaAdvisory, centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
-import { followUpContext, followUpsOn } from "./follow-ups.js";
+import { proactivityItems } from "./proactivity-items.js";
+import { followUpContext, followUpsOn, reconcilePeerDelivery } from "./follow-ups.js";
+import { automaticAlertAllowed, automaticReviewsEnabled } from "./assistance-store.js";
 import { IDLE as FOLLOW_UP_IDLE } from "./follow-up-policy.js";
 import { planShellSearch } from "./shell-command-budget.js";
 import { boundFollowUpContext } from "./follow-up-prompt.js";
@@ -566,6 +568,8 @@ import { findPendingRoutineTick, foldIntoLimitWait, foldIntoPcPause, routineTime
 import { lateRoutineRunInstruction } from "./routine-lateness.js";
 import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
 import {
+  nextRoutineWatchAt,
+  parseRoutineWatch,
   parseRoutineWatchState,
   pendingReviewClaimState,
   readForgottenReviewItems,
@@ -3761,6 +3765,29 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         });
         return;
       }
+      // Advance just this occurrence. A pause must not read a watch, reopen a chat,
+      // consume the daily allowance or turn off the Mico's own schedule.
+      if (managedSource && !(await automaticReviewsEnabled(deps.prisma, routine.userId))) {
+        const watch = parseRoutineWatch(routine.watch);
+        const now = new Date();
+        const nextRunAt = watch
+          ? nextRoutineWatchAt(watch, now)
+          : routine.watch != null || isOneShotRoutineCrons(routine.crons)
+            ? null
+            : nextRoutineRunDateAcross(routine.crons, scheduledAt, now, routine.timezone);
+        const moved = await deps.prisma.routine.updateMany({
+          where: {
+            id: routine.id,
+            active: true,
+            nextRunAt: scheduledAt,
+            updatedAt: routine.updatedAt,
+          },
+          data: { nextRunAt, ...(nextRunAt ? {} : { active: false }) },
+        });
+        if (moved.count === 1 && nextRunAt)
+          await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+        return;
+      }
       // A change trigger checks first, without a model; only news becomes a run, and only a run
       // brings an archived routine conversation back.
       const thread = await ensureRoutineThread(deps.prisma, routine, routine.id, { reopen: routine.watch == null });
@@ -4388,18 +4415,36 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const managedRoutineKind = await classifyManagedRoutineRun(deps.prisma, current);
       // The evening check of open loops (phase 5) reads the owner's private chats: server only.
       const loopsTurn = managedRoutineKind === "loops";
+      // A job may have been queued before the owner paused follow-ups. Explicit
+      // requests still follow their normal authorization and budget checks.
+      const automaticReview = managedRoutineKind !== null && !isPersonRequestedRoutineRun(current);
+      const pausedReview =
+        automaticReview && !(await automaticReviewsEnabled(deps.prisma, current.userId));
       // A morning brief whose Mico now answers with an engine that cannot hold its output ceiling (a
       // CLI) ends quiet here, by its provenance, before its PC is even asked: it never waits for an
       // away PC only to be refused when the PC comes back.
-      if (!morningBriefEngineAllowed(agentEngine) && (managedRoutineKind === "brief" || loopsTurn)) {
+      if (
+        (pausedReview && managedRoutineKind !== "review") ||
+        (!morningBriefEngineAllowed(agentEngine) && (managedRoutineKind === "brief" || loopsTurn))
+      ) {
         const claimed = await deps.prisma.run.updateMany({
           where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
           data: { waitingForDevice: null },
         });
         if (claimed.count !== 1) return;
-        const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
-        getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: "engine" });
-        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
+        const quietAttempt = await deps.prisma.attempt.create({
+          data: { runId, fence, status: "running" },
+        });
+        getLogger().info(
+          pausedReview ? "managed_routine.paused" : "morning_brief.quiet_before_model",
+          { "run.id": runId, reason: pausedReview ? "paused" : "engine" },
+        );
+        await quietRunBeforeTurn(deps, run, {
+          attemptId: quietAttempt.id,
+          workerId,
+          fence,
+          live: loopsTurn || managedRoutineKind === "look",
+        });
         return;
       }
       // The evening check is never started twice: an earlier attempt stamped its start (startedAt,
@@ -4433,9 +4478,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const reviewRoutine = managedRoutineKind === "review" && run.routineId
         ? await deps.prisma.routine.findUnique({ where: { id: run.routineId }, select: { createdByTokenName: true, createdByTokenId: true } })
         : null;
-      if (reviewRoutine && managedRoutineSource(reviewRoutine) === PENDING_REVIEW_SOURCE) {
+      const pendingReview = reviewRoutine && managedRoutineSource(reviewRoutine) === PENDING_REVIEW_SOURCE;
+      if (pendingReview || (managedRoutineKind === "review" && pausedReview)) {
         const priorWork = await reviewRunHasPriorWork(deps.prisma, current, Boolean(checkpointAtClaim || resumeCheckpoint || heldForTakeover || takeoverResume));
-        const reviewQuietReason = !pendingReviewEnabled() ? "off"
+        const reviewQuietReason = pausedReview ? "paused" : !pendingReviewEnabled() ? "off"
           : !priorWork && (await readForgottenReviewItems(deps.prisma, run, new Date())).length === 0 ? "nothing_forgotten"
           : null;
         if (reviewQuietReason) {
@@ -4451,8 +4497,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // and only once its quiet end has committed. A completion that failed or lost its lease
           // leaves the run to be recovered, still holding its claim, so a recovered review and the
           // next scheduled one can never both be admitted.
-          if (endedQuiet && !priorWork && !current.clientNonce && !current.retryOfRunId) {
-            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(() => false);
+          if (
+            endedQuiet &&
+            pendingReview &&
+            !priorWork &&
+            !current.clientNonce &&
+            !current.retryOfRunId
+          ) {
+            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(
+              () => false,
+            );
           }
           return;
         }
@@ -4972,7 +5026,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const selection = lookRun ? readMicoOverrides(bot.micoPreferences).proactive : undefined;
         // Signal reviews receive only verified records. With just Jarvis selected,
         // periodic looks can still follow up on notes without using a second inbox.
-        const fixedSources = eventLook || Boolean(selection?.jarvisSources?.length && !selection.eventSources?.length);
+        const fixedSources = eventLook || Boolean(selection?.jarvisSources?.length && !selection.eventSources?.length && !selection.eventAccounts?.length);
         const runConnections = fixedSources ? [] : storedConnections;
         const composioRows = runConnections.filter(
           (connection) => connection.connectorId === "composio",
@@ -6376,6 +6430,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           for (const name of COMPUTER_REQUIRED_TOOL_NAMES) disabledBuiltinTools.add(name);
         }
         const ownerDefaults = readMicoDefaults(micoOwner.micoDefaults);
+        const privateFollowUpTurn = ownerPrivateChat && run.trigger === "user" && !voiceCall &&
+          !restrictedRun && !routineConversation && !isolatedProjectRun && !context.projectSessionId &&
+          !thread.taskBotId && thread.botId === bot.id && run.userId === bot.userId &&
+          sourceMessage?.role === "user" && sourceMessage.threadId === thread.id &&
+          followUpsOn() && ownerDefaults.followUps?.enabled !== false && ownerDefaults.memoryReview?.enabled !== false &&
+          !disabledBuiltinTools.has("proactivity_items") && run.sourceMessageId
+          ? { userId: run.userId, spaceId: run.spaceId, botId: bot.id, threadId: thread.id,
+              runId, fence, sourceMessageId: run.sourceMessageId }
+          : undefined;
         let desktopToolGrant: AgentRunRequest["desktopToolGrant"];
         if (
           ownerDefaults.desktopToolCreditLimitMicros && hostEnvironment?.desktopToolModels === 1 &&
@@ -6457,6 +6520,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
             followUpFromUser: sourceMessage?.role === "user",
+            proactivityItems: Boolean(privateFollowUpTurn),
             quickReactionEnabled: Boolean(reactionTarget),
           }),
           // Cross-owner agent connections only exist for chat-linked bots.
@@ -7167,6 +7231,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             args = modelArgs;
           }
           // Whatever the model asks for, a member's turn runs only the tools offered to it.
+          if (name === "proactivity_items" &&
+            (!privateFollowUpTurn || _route || isSubagentToolExecution(executionId) ||
+              !tools.some(tool => tool.name === name) || await receivedOutsideMessage(true)))
+            return { error: "Private follow-ups unavailable for this turn." };
           if (memberRun && !MEMBER_RUN_TOOL_NAMES.has(name))
             return { error: "This tool is not available in a conversation shared with you." };
           if (reviewRun && !PENDING_REVIEW_TOOL_NAMES.has(name))
@@ -7785,7 +7853,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Connector read-only hints must not bypass approval, review, or replay decisions.
           // A fetch to a new site is gated like any action, so it needs an effect to approve.
           const applied =
-            READ_ONLY_AGENT_TOOLS.has(name) &&
+            (READ_ONLY_AGENT_TOOLS.has(name) || (name === "proactivity_items" && args.action === "list")) &&
             siteGate !== "new" &&
             nextApprovedTool !== name &&
             !approvedEffectKey
@@ -9752,6 +9820,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               ...(thread.groupId ? { threadId: thread.id } : {}),
               tools,
             });
+          }
+          if (name === "proactivity_items") {
+            if (!privateFollowUpTurn) return { error: "Private follow-ups unavailable for this turn." };
+            const result = await proactivityItems(deps.prisma, privateFollowUpTurn, args)
+              .catch(() => ({ error: "Could not verify follow-ups. List again before retrying." }));
+            return finish(result);
           }
           if (name === "scratchpad_list") {
             return listScratchpadItemsFromTool(deps, {
@@ -13644,7 +13718,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               proactiveNotice: { ...receipt, interrupt: Boolean(interrupt) },
               privateRun: {
                 requireLiveLease: true as const,
-                stillCurrent: (tx: Prisma.TransactionClient) => currentLook(tx, run, receipt),
+                stillCurrent: async (tx: Prisma.TransactionClient) =>
+                  (!changes || await changes.stillAuthorized(tx)) && await currentLook(tx, run, receipt),
               },
             } : {}),
             // The check publishes only while this worker holds a live lease and, in the same
@@ -13725,9 +13800,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ).catch((error) => getLogger().error("bot message result return", error));
           }
           const notifyBody = completionNotificationPreview(text);
+          const suppressAlert =
+            automaticReview &&
+            !scheduledLook &&
+            !(await automaticAlertAllowed(deps.prisma, run).catch(() => false));
           if (loopsRun) {
             // Its own routine's switch decides, and the notice says nothing from the chats or the reply.
-            if (!completed.withheld && blocks.length > 0 && !completed.continuationRunId) {
+            if (!suppressAlert && !completed.withheld && blocks.length > 0 && !completed.continuationRunId) {
               await notifyRun(deps, run, {
                 kind: "completion",
                 title: completionNotificationTitle(bot.name, run.trigger),
@@ -13762,7 +13841,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               botId: bot.id,
               threadId: thread.id,
               ...(scheduledLook ? { lookRunId: run.id } : {}),
-            }, { quietCompletion: scheduledLook && (!interrupt || completed.withheld === true) });
+            }, { quietCompletion: suppressAlert || (scheduledLook && (!interrupt || completed.withheld === true)) });
           }
           // Last, and never fatal: the run is already finalized, so a failure here must not reach
           // the catch block below, where a second finalizeRun would match no rows and silently
@@ -13790,6 +13869,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
+          }
+          if (run.trigger === "bot_message" && thread.botId === bot.id && followUpsOn()) {
+            await reconcilePeerDelivery(deps.prisma, thread.id)
+              .catch(() => getLogger().warn("follow_up.delivery_reconcile_failed"));
           }
           if (ownerPrivateChat && thread.taskBotId === bot.id && followUpsOn()) {
             await deps.jobs.enqueue(followUpJob(thread.id, "assist", new Date(Date.now() + FOLLOW_UP_IDLE)))
@@ -15008,6 +15091,7 @@ const PEER_STARTED_TRIGGERS: ReadonlySet<string> = new Set([
 ]);
 
 export function selectBuiltinToolsForRun(options: {
+  proactivityItems?: boolean;
   desktopAnimation?: boolean;
   ticketBoardEnabled?: boolean;
   phoneCallsEnabled?: boolean;
@@ -15075,6 +15159,8 @@ export function selectBuiltinToolsForRun(options: {
       (!options.lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name)) &&
       (!options.briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name)) &&
       (!options.loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name)) &&
+      (tool.name !== "proactivity_items" || (options.proactivityItems && options.trigger === "user" &&
+        !options.groupId && !options.voiceCall && !options.messagingChannelRun && !options.memberRun)) &&
       (tool.name !== "dashboard" || (options.trigger === "user" && !options.groupId && !options.voiceCall && !options.messagingChannelRun)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&

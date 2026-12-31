@@ -1,4 +1,5 @@
 import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   checkProactiveEventSource,
@@ -31,7 +32,7 @@ const scope = {
 };
 const account = "a".repeat(64);
 
-function setup() {
+function setup(eventsOnly = false) {
   vi.resetAllMocks();
   let messages = ["old"];
   vi.mocked(evaluateScheduledLook).mockResolvedValue({ run: true });
@@ -67,6 +68,7 @@ function setup() {
   const preferences = {
     proactive: {
       enabled: true,
+      ...(eventsOnly ? { eventsOnly: true } : {}),
       every: "daily",
       eventSources: ["gmail"],
       eventFilter: "</condition>@unsafe",
@@ -98,6 +100,9 @@ function setup() {
     thinkingLevel: null,
   };
   const db = {
+    user: {
+      findUnique: vi.fn(async (): Promise<{ micoDefaults: unknown }> => ({ micoDefaults: {} })),
+    },
     $queryRaw: vi.fn(),
     routine: {
       findUnique: vi.fn(async () => structuredClone(routine)),
@@ -144,6 +149,46 @@ function setup() {
 }
 
 describe("event-enabled proactive scheduling", () => {
+  const paused = { micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } } };
+
+  it("suspends provider reads and the timer and starts with a new baseline after resuming", async () => {
+    const { db, routine, tick, setMessages } = setup();
+    await tick(0);
+    db.user.findUnique.mockResolvedValue(paused);
+    setMessages(["during-pause"]);
+    await tick(20, 5);
+    expect(checkProactiveEventSource).toHaveBeenCalledOnce();
+    expect(routine.active).toBe(true);
+    expect(routine.nextRunAt).toEqual(minutesAfter(25));
+    db.user.findUnique.mockResolvedValue({ micoDefaults: {} });
+    await tick(25);
+    await tick(30);
+    expect(db.run.create).not.toHaveBeenCalled();
+    expect(routine.bot.micoPreferences.proactive.eventSources).toEqual(["gmail"]);
+  });
+
+  it("discards a poll when pause wins before the transaction", async () => {
+    const { db, tick, routine } = setup();
+    db.user.findUnique.mockResolvedValueOnce({ micoDefaults: {} }).mockResolvedValue(paused);
+    await tick(0);
+    expect(checkProactiveEventSource).toHaveBeenCalledOnce();
+    expect(proactiveEventAccount).not.toHaveBeenCalled();
+    expect(routine.watchState).toMatchObject({ snapshots: {} });
+    expect(db.task.create).not.toHaveBeenCalled();
+  });
+
+  it("never runs a general review at the daily boundary for consent to changes alone", async () => {
+    const { db, tick, setMessages } = setup(true);
+    await tick(0);
+    await tick(20, 5);
+    expect(db.run.create).not.toHaveBeenCalled();
+    setMessages(["new"]);
+    await tick(25);
+    await tick(30);
+    expect(db.run.create).toHaveBeenCalledOnce();
+    expect(db.task.create.mock.calls[0]![0].data.prompt).toContain("after a change in Gmail");
+  });
+
   it("keeps one review per burst, reaches the daily cron, and ignores a duplicate wake-up", async () => {
     const { db, tick, setMessages, routine } = setup();
     expect(await tick(0)).toBe(true);
@@ -172,6 +217,40 @@ describe("event-enabled proactive scheduling", () => {
     );
   });
 
+  it("coalesces multiple mailboxes while preserving per-account cursors and review keys", async () => {
+    const { db, routine, tick } = setup(true);
+    const accounts = [
+      { source: "gmail", accountId: "1".repeat(128) },
+      { source: "gmail", accountId: "2".repeat(128) },
+      { source: "outlook_mail", accountId: "3".repeat(128) },
+    ] as const;
+    Object.assign(routine.bot.micoPreferences.proactive, { eventSources: [], eventAccounts: accounts });
+    const row = { id: "assigned", connectorId: "composio", provider: "gmail", providerRef: "ca_mail", displayName: "Mail" };
+    vi.mocked(proactiveEventAccount).mockImplementation(async (_tx, _scope, _source, accountId) =>
+      accountId ? { row, hash: accountId } : null);
+    vi.mocked(checkProactiveEventSource).mockImplementation(async (_deps, _scope, source, previous, now, _consent, accountId) => {
+      if (source === "jmail" || source === "jchat") throw Error("Unexpected Jarvis source");
+      const ids = [accountId === accounts[1].accountId || +now === +BASE ? "old" : "same-provider-id"];
+      const result = compareProactiveEventSnapshot(previous, accountId!.slice(64), source, {
+        data: { messages: ids.map(id => ({ id, messageTimestamp: now.toISOString() })) },
+      }, now);
+      result.snapshot.grant = accountId;
+      return result;
+    });
+    await tick(0);
+    await tick(5);
+    await tick(10);
+    const state = routine.watchState as unknown as {
+      snapshots: Record<string, { account: string }>;
+      review: { sources: string[]; targets: { source: string; accountId: string; keys: string[] }[] };
+    };
+    expect(Object.keys(state.snapshots)).toEqual(accounts.map(row => row.source + ":" + row.accountId));
+    expect(state.review.targets.map(({ source, accountId }) => ({ source, accountId }))).toEqual([accounts[0], accounts[2]]);
+    expect(state.review.targets.every(target => target.keys.length === 1)).toBe(true);
+    expect(state.review.sources).toEqual(["gmail", "outlook_mail"]);
+    expect(db.run.create).toHaveBeenCalledOnce();
+  });
+
   it("skips the connector and model when budget is exhausted", async () => {
     const { db, tick, routine } = setup();
     vi.mocked(evaluateScheduledLook).mockResolvedValue({
@@ -196,6 +275,44 @@ describe("event-enabled proactive scheduling", () => {
     expect(db.bot.update).toHaveBeenCalledOnce();
     expect(routine).toMatchObject({ active: false, nextRunAt: null });
   });
+});
+
+it("keeps an eleventh change pending across a mixed account and Jarvis review", async () => {
+  const { db, routine, tick } = setup(true);
+  const accounts = Array.from({ length: 10 }, (_, i) => ({
+    source: "outlook_mail", accountId: String(i).repeat(128),
+  }));
+  Object.assign(routine.bot.micoPreferences.proactive, {
+    eventSources: [], eventAccounts: accounts, jarvisSources: ["jchat"],
+  });
+  const row = { id: "assigned", connectorId: "composio", provider: "outlook", providerRef: "ca_mail", displayName: "Mail" };
+  vi.mocked(proactiveEventAccount).mockImplementation(async (_tx, _scope, _source, accountId) =>
+    accountId ? { row, hash: accountId } : null);
+  vi.mocked(checkProactiveEventSource).mockImplementation(async (_deps, _scope, source, previous, now, _consent, accountId) => {
+    const at = now.toISOString();
+    const hash = accountId?.slice(64) ?? account;
+    const burst = +now === +minutesAfter(5);
+    return {
+      snapshot: {
+        ...previous, account: hash, grant: accountId ?? account, checkedAt: at, seen: [],
+        ...(burst ? { pendingSince: at, pendingFrom: source === "jchat" ? BASE.toISOString() : minutesAfter(1).toISOString(), pending: [hash] } : {}),
+      },
+      event: { source, at, outcome: burst ? "changed" : "unchanged" },
+    };
+  });
+  await tick(0);
+  await tick(5);
+  await tick(10);
+  const first = parseProactiveEventState(routine.watchState);
+  expect(first.review?.targets).toHaveLength(10);
+  expect(first.review?.keys).toEqual([account]);
+  expect(first.review?.sources).toEqual(["jchat", "outlook_mail"]);
+  expect(first.snapshots["outlook_mail:" + accounts[9]!.accountId]?.pending).toEqual(["9".repeat(64)]);
+  await tick(15);
+  const second = parseProactiveEventState(routine.watchState);
+  expect(second.review?.targets).toEqual([{ ...accounts[9], keys: ["9".repeat(64)] }]);
+  expect(second.review?.keys).toEqual([]);
+  expect(db.run.create).toHaveBeenCalledTimes(2);
 });
 
 it("schedules a Jarvis-only look, grouping both sources without a Google account", async () => {

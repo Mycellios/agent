@@ -181,7 +181,7 @@ export function MarketplaceWorkspace(props: {
               onCreate={props.onCreateBot}
             />
           ) : (
-            <SkillsMarketplace bots={props.bots} />
+            <SkillsMarketplace bots={props.bots} activeBotId={props.activeBotId} />
           )}
         </div>
       </div>

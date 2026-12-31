@@ -35,6 +35,7 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
       }
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true } });
       const { planAutoStartSeconds: savedWait, paidBackup, autoContinue: _mode, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
+      if (patch.followUps) defaults.followUpProfileAt = Math.max(Date.now(), (defaults.followUpProfileAt ?? 0) + 1);
       // 0 is "start at once", the unset default: never store it, so older servers can read the row.
       const wait = planAutoStartSeconds === undefined ? savedWait : planAutoStartSeconds === 0 ? undefined : planAutoStartSeconds;
       await tx.user.update({ where: { id: actor.userId },

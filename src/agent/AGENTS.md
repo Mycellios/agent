@@ -473,7 +473,11 @@
   removed only by the `proactive.*` procedures (owner only) under the bot row lock, with the
   `proactive` record in `Bot.micoPreferences`; no routine, tool or model creates it or turns it back
   on, and a routine the owner deleted stays deleted until they turn it on again. Preferences the
-  server cannot read are never rewritten. Its turn is read-only: `PROACTIVE_LOOK_TOOL_NAMES` plus
+  server cannot read are never rewritten. The legacy group API uses `onlyIfNew` and must skip
+  existing schedules and paused checks. In Connections a single `watch` change requires an assigned
+  source. First consent creates an `eventsOnly` look without periodic model turns. Recheck grants
+  under the same lock. Preserve pre-existing schedules, limits, pauses and safety stops.
+  Its turn is read-only: `PROACTIVE_LOOK_TOOL_NAMES` plus
   connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
   after a catalog call is resolved); a look whose routine vanished stays under the review limits.
   `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
@@ -481,13 +485,19 @@
   skipped looks make no model turn and are only logged, and the long absence pauses the routine with the
   reason. A notice with no reply never pauses it (owner decision, 2026-12-31): `unanswered` stays in the
   contract only to read records paused before.
-  Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
-  the five-minute baseline and burst checks independent of the cron. JMail and JChat require
+  Optional Gmail, Google Calendar, personal Outlook (Inbox and default calendar), JMail and
+  JChat checks share the managed wake-up slot. Advertise supported sources and require separate
+  consent per Mico. Match meeting and reply signals only to unambiguous private plans. Never treat
+  a matching subject as proof of completion or approval. Recheck each source and the plan before use.
+  Use eventAccounts for explicit consent per account and source. Keep legacy eventSources
+  separate and require a unique eligible account for those. Discover account metadata only
+  in Connections. Outlook still uses only its two fixed list tools. Keep the five-minute
+  baseline and burst checks independent of the cron. JMail and JChat require
   explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
   Pin the grant, check the read-only tool list and revalidate before publication. Use only
   jmail_sender_search_threads, jmail_sender_read_thread and jarvis_chat_incoming for these events.
-  Jarvis-only looks skip general connector discovery. Only verified personal replies may use
-  decision to notify through an open item, subject to the regular limits and notification settings.
+  Jarvis-only looks skip general connector discovery. Only a verified personal reply may
+  trigger an alert through an open item, subject to the regular limits and notification settings.
   Use the same MCP connector for in-process API jobs and their executor as for the worker.
   Keep excess fingerprints pending across bounded reviews. Jarvis catch-up starts after
   activation and reaches back at most 24 hours, including after a delayed wake-up.
@@ -495,6 +505,10 @@
   Store only fingerprints, routing and outcome
   metadata in watchState. Never expose the batch tool to a look. Check proactive-event-check,
   proactive-event-scheduling, look-attention and scripts/verify-proactive-notices-ui.mjs.
+  At a managed wake-up, check explicitly selected unfiltered calendars at most every two
+  hours for meetings within 48 hours. Store private projections in the encrypted per-thread
+  review row (generation 2147483647, lastSeq -2). Recheck permissions before display.
+  Keep meeting drafts out of delivery and model inputs. Check proactive-meetings.test.ts.
   Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
   with one helper, `managedRoutineSource` (reserved name AND `createdByTokenId = null`; a credential's routine
   with that name is ordinary everywhere). A webhook wired to one gets the same limits; a vanished routine fails
@@ -817,8 +831,37 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
-- Settings → Proactivity selects one primary Mico per owner and Space. Keep
-  suggestions private until contact is enabled. Only match the owner's own
+- Settings → Proactivity shows automatic follow-ups, Connections and Alerts. Load source options
+  only inside Connections. Show pending suggestions when present. Keep priorities, frequency and
+  selection of eligible Micos internal. `User.micoDefaults.followUps.enabled` pauses automatic
+  reviews and delivery without rewriting individual routines. Recheck queued work and discard stale
+  results. `followUpAlerts: false` mutes notifications independently of review and quiet hours.
+  Each eligible Mico reviews only its own private chat under the shared limit and reserve. Preserve
+  legacy selections. First explicit private chat consent (`connectChat`) pins the Mico for private
+  drafts and linked sources without silencing the others or granting mailbox or draft access.
+  Store `linkedChat` and `includeOtherMicos` in the encrypted journal. Only the pinned Mico may use
+  those sources and drafts. Selecting an active personal account requires exactly one matching account from
+  read-only metadata discovery. Recheck the revision, grant and approval rules before pinning it.
+  Combine private pending lists in memory only, across owned Spaces of the active session.
+  Web and Desktop can include saved HTTPS servers with an independent matching session.
+  Route feedback, pins and restores to the source Space with its own revision. Keep pins
+  account-scoped by Space and offer. The newest v2 follow-up profile carries the master
+  switch, topic choices, alert hours, zone and mute between authenticated hosts for the same
+  email. Prefer pause and then mute on ties. Preserve the hours-only protocol with mute and
+  zone for older hosts. Validate the receiving user and revision. Never sync contact consent,
+  source grants, budgets or chat contents. Mobile keeps a single profile in secure storage
+  between server switches, verifies the active account and clears the profile on sign-out.
+  Check follow-up-sync, follow-up-origins and suggestion-toasts tests.
+  Keep the latest delivered private batch first for one hour, then pins, upcoming deadlines,
+  missed deadlines and undated work. Rotate equal priorities between hosts. Recompute on
+  expiry, including snoozes, without polling. Only a successful delivery marks a batch.
+  The proactivity_items tool belongs to an active owner's private chat turn. Only the selected
+  Mico with permission for other Micos can include their eligible plans in that Space.
+  Recheck the owner message, lease, version, evidence and scope before a named action.
+  Manual completion, dismissal and two-hour snooze never perform the underlying task.
+  Check proactivity-items.test.ts and proactivity-items.postgres.test.ts on isolated PostgreSQL.
+  Verify Settings on desktop and mobile with `scripts/verify-proactive-notices-ui.mjs` (`--hub` for
+  the proactivity section alone). Only match the owner's own
   private plans with that Mico, recheck current sources before delivery and
   keep drafts editable locally. A mailbox needs separate consent, an authorized
   proactive look and the selected Gmail connection. Check the original recipient,
@@ -834,8 +877,9 @@
   assistance and follow-ups.postgres tests after changing these paths.
   Never send a draft or close a chat plan from email. Keep assistance state in
   the encrypted review journal, isolated from review cursors and shared spending.
-  Store the optional alert timezone in that journal, never in the strict
-  account defaults. Preserve it on a primary switch and clear it on deselection.
+  Read the account alert timezone from `User.micoDefaults.followUpZone` first.
+  Fall back to the encrypted journal for legacy preferences. A change of primary
+  Mico must not overwrite the account's saved alert profile.
   Keep up to 24 references to the nearest open deadlines in the encrypted
   journal. Recheck the original message, its hash and current permissions even
   when it falls outside the recent-message window. Never restore deleted text.
@@ -851,12 +895,29 @@
 - Private follow-ups use separate memory.review jobs after one idle minute
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
-  journal. Limit each owner/Space to 12 batches of up to 12 messages. Regular
-  reminders allow one private alert per local day. Opted-in primary suggestions
+  journal. Review up to 12 messages per batch without a daily batch quota.
+  Pace each private chat and provider connection independently. Collect for
+  one minute (15 for the primary), then 15/60 minutes after 2/3 quiet reviews.
+  Reset on useful changes, decay one step every two idle hours and expedite
+  deadlines, corrections and replies. Never extend a pending collection window
+  with a later message. Keep Credit reservations and spending caps. Group up to three due
+  reminders by urgency. Space ordinary alerts across the owner's Space according to recent
+  unanswered contacts, deadline and quiet hours, without a daily count limit. Opted-in primary suggestions
   use adaptive timing within alert hours and deduplicate each offer across
-  retries. Carry pending batches over to the next local
-  day for up to seven days. Use the server zone until the device supplies one.
+  retries. Consider unprocessed messages up to seven days old. Use the server zone until the device supplies one.
   Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
+  The immediately preceding completed private Mico reply provides up to 400 redacted
+  characters of context only. Recheck it before purchase. Only owner messages ground plans.
+  A same-owner peer result can close one matching plan with its settled request receipt
+  and unchanged source. Never use a status update or another chat as evidence.
+  follow-up-result.ts accepts only closed Spanish/English paraphrases of the whole
+  result with the same object; keep negation, future, failure and ambiguity open.
+  Keep one previous version per plan in the encrypted cursor. Check both sources,
+  private scope, current version and pending reviews before undo or reopen. A handoff
+  retains the ID and drops stale drafts and deadlines. Ignore receipts from before
+  a restore. Group up to three verified due plans into a private check-in without
+  an extra model call. Check follow-up-policy, follow-up-context, follow-up-result
+  and follow-up-deliveries.postgres alongside the review tests.
   Before quoting, a cheaper AntSeed text sibling may be selected within the same
   vendor and connection. Never reroute a submitted request. Use local rules for
   explicit plans if a paid review is unavailable. Only authorized proactive looks

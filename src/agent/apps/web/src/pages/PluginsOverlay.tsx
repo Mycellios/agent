@@ -12,8 +12,26 @@ import {
 } from "./marketplace/builtin-integrations";
 import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
-import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
-import { appCategory, appDescription, appPriority, appSearchTerms, COMPOSIO_APPS, composioAppForQuery, groupByCategory, loadComposioApps, matches, searchComposioApps, type ComposioApp } from "./marketplace/catalog";
+import {
+  connectBuiltinIntegration,
+  removeBuiltinAccount,
+  renameBuiltinAccount,
+  type BuiltinConnectOptions,
+} from "../lib/connect-builtin-integration";
+import {
+  appCategory,
+  appDescription,
+  appPriority,
+  appSearchTerms,
+  COMPOSIO_APPS,
+  composioAppForQuery,
+  groupByCategory,
+  loadComposioApps,
+  matches,
+  providerGroup,
+  searchComposioApps,
+  type ComposioApp,
+} from "./marketplace/catalog";
 import { CategoryName, ConnectorIcon } from "./marketplace/parts";
 import { focusInlineEditor } from "../lib/focus-input";
 import { useSpaceRpc } from "../lib/space-rpc";
@@ -196,7 +214,13 @@ export function PluginsOverlay({
   const [appKey, setAppKey] = useState("");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const discovery =
+    initialIntegration === "discover-mail"
+      ? t`Mail`
+      : initialIntegration === "discover-calendar"
+        ? t`Calendar`
+        : "";
+  const [query, setQuery] = useState(discovery);
   const [visibleCount, setVisibleCount] = useState(CONNECTION_CATALOG_PAGE_SIZE);
   // Only accounts whose label is being edited; the rest follow the saved name.
   const [labelDrafts, setLabelDrafts] = useState<Record<string, string>>({});
@@ -391,22 +415,51 @@ export function PluginsOverlay({
     );
   }, [catalog, detailKey]);
 
-  const openedInitial = useRef(false);
+  const openedInitial = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialIntegration || openedInitial.current || loading) return;
-    openedInitial.current = true;
+    if (!initialIntegration) {
+      openedInitial.current = null;
+      return;
+    }
+    if (openedInitial.current === initialIntegration || loading) return;
+    openedInitial.current = initialIntegration;
     const target = catalog.find((entry) => entry.slug === initialIntegration);
-    if (target) openDetail(target);
+    const search =
+      discovery ||
+      (initialIntegration === "gmail"
+        ? "Gmail"
+        : initialIntegration === "outlook"
+          ? "Outlook"
+          : initialIntegration === "googlecalendar"
+            ? "Google Calendar"
+            : "");
+    if (!discovery && target) openDetail(target);
+    else if (search) {
+      closeDetail();
+      setQuery(search);
+    }
     onInitialIntegrationOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialIntegration, loading, catalog]);
+  }, [initialIntegration, loading, catalog, discovery]);
 
+  const directoryQuery =
+    query.trim() === t`Mail` ? "mail" : query.trim() === t`Calendar` ? "calendar" : query;
+  const providers = useMemo(() => providerGroup(directoryQuery), [directoryQuery]);
   const visible = useMemo(
     () =>
       catalog.filter((item) =>
-        matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug), appSearchTerms(item.slug)),
+        providers
+          ? providers.includes(item.slug)
+          : matches(
+              query,
+              item.name,
+              item.slug,
+              item.connectorId,
+              appDescription(item.slug),
+              appSearchTerms(item.slug),
+            ),
       ),
-    [catalog, query, i18n.locale],
+    [catalog, query, providers, i18n.locale],
   );
   // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
   const composioItem = catalog.find((item) => item.slug === "composio-connect");
@@ -415,28 +468,44 @@ export function PluginsOverlay({
   const [composioBrowse, setComposioBrowse] = useState(false);
   const [composioShown, setComposioShown] = useState(COMPOSIO_PAGE);
   const hasComposio = Boolean(composioItem);
+  const [directoryFailed, setDirectoryFailed] = useState(false);
+  const [retryDirectory, setRetryDirectory] = useState(0);
   useEffect(() => {
     if (!hasComposio) return;
     let live = true;
-    void loadComposioApps().then((apps) => { if (live) setComposioDirectory(apps); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [hasComposio]);
+    setDirectoryFailed(false);
+    void loadComposioApps()
+      .then((apps) => {
+        if (live) setComposioDirectory(apps);
+      })
+      .catch(() => {
+        if (live) setDirectoryFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [hasComposio, retryDirectory]);
   useEffect(() => { setComposioShown(COMPOSIO_PAGE); }, [query, composioBrowse]);
   const composioMatches = useMemo(
-    () => (query.trim() ? searchComposioApps(composioDirectory, query) : composioBrowse ? composioDirectory : []),
-    [composioDirectory, query, composioBrowse],
+    () => (directoryQuery.trim() ? searchComposioApps(composioDirectory, directoryQuery) : composioBrowse ? composioDirectory : []),
+    [composioDirectory, directoryQuery, composioBrowse],
   );
   const composioReady = Boolean(composioItem && (composioItem.connected || itemConnected(composioItem)));
   const composioHint = useMemo(() => {
-    const app = composioAppForQuery(query);
+    const app = composioAppForQuery(directoryQuery);
     if (!app || !composioItem) return null;
     return visible.every((item) => item.slug === "composio-connect") ? app : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog, query, visible, connections]);
+  }, [catalog, directoryQuery, visible, connections]);
   // A focused app search replaces the generic Composio entry so the person sees one clear action.
   const listed = useMemo(
     () => (composioHint ? visible.filter((item) => item.slug !== "composio-connect") : visible),
     [visible, composioHint],
+  );
+  const matchingServers = mcpServers.filter(
+    (server) =>
+      !BUILTIN_INTEGRATIONS.some((app) => app.endpoint === server.endpoint) &&
+      matches(query, server.name, server.description ?? ""),
   );
   const rendered = groupByCategory(listed, (item) => appCategory(item.slug))
     .flatMap((group) => [...group.items].sort((a, b) => appPriority(a.slug) - appPriority(b.slug)))
@@ -1224,7 +1293,7 @@ export function PluginsOverlay({
   // behind unrelated matches in both reading and keyboard order.
   const matchesX = /(?:^|\s)(?:x|twitter|@mycellios)(?:\s|$)|\b(?:x|twitter)\.com\b/i.test(query);
   const xFirst = !query.trim() || matchesX;
-  const xReplies = !detailItem && <XReplies key="x-replies" onUseOwnComposio={openOwnComposio} />;
+  const xReplies = !detailItem && !providers && <XReplies key="x-replies" onUseOwnComposio={openOwnComposio} />;
 
   return (
     <section className="rk-market-apps" data-testid="marketplace-apps">
@@ -1255,9 +1324,9 @@ export function PluginsOverlay({
               <h1>
                 <Trans>Integrations</Trans>
               </h1>
-              <p>
+              {!providers && <p>
                 <Trans>Connect the tools and services your Micos work with.</Trans>
-              </p>
+              </p>}
             </div>
           </div>
           <div className="rk-market-search">
@@ -1273,10 +1342,10 @@ export function PluginsOverlay({
                 placeholder={t`Search`}
               />
             </div>
-            <Button onClick={() => setAdvancedOpen(true)}>
+            {!providers && <Button onClick={() => setAdvancedOpen(true)}>
               <Plus size={14} />
               <Trans>Add custom</Trans>
-            </Button>
+            </Button>}
           </div>
         </>
       ) : null}
@@ -1298,10 +1367,10 @@ export function PluginsOverlay({
           </div>
         ) : null}
 
-                  {!detailItem ? <SharedComposioRetired rows={connections} onReconnect={openOwnComposio} /> : null}
+        {!detailItem ? <SharedComposioRetired rows={connections} onReconnect={openOwnComposio} /> : null}
         {xFirst ? xReplies : null}
-                  {!detailItem ? <TailscaleConnections onOpenMcp={onOpenMcp} /> : null}
-{!detailItem && (mcpServers.some(server => !BUILTIN_INTEGRATIONS.some(app => app.endpoint === server.endpoint)) || mcpError) ? (
+        {!detailItem && !providers ? <TailscaleConnections onOpenMcp={onOpenMcp} /> : null}
+        {!detailItem && (matchingServers.length > 0 || mcpError) ? (
           <section data-testid="registered-mcp-servers" className="mb-6">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 className="text-sm font-medium">
@@ -1321,14 +1390,7 @@ export function PluginsOverlay({
                 </Button>
               </div>
             ) : null}
-            {mcpServers
-              .filter((server) => !BUILTIN_INTEGRATIONS.some(app => app.endpoint === server.endpoint))
-              .filter((server) =>
-                `${server.name} ${server.description}`
-                  .toLowerCase()
-                  .includes(query.trim().toLowerCase()),
-              )
-              .map((server) => (
+            {matchingServers.map((server) => (
                 <div
                   key={server.id}
                   data-testid="registered-mcp-server"
@@ -1375,7 +1437,23 @@ export function PluginsOverlay({
                 )}
               </div>
             ) : null}
-            {!loading && !loadError && !matchesX && visible.length === 0 ? (
+            {directoryFailed && hasComposio ? (
+              <div role="alert" className="flex items-center justify-between gap-2">
+                {t`Could not load integrations`}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setRetryDirectory((n) => n + 1)}
+                >{t`Retry`}</Button>
+              </div>
+            ) : !loading &&
+              !loadError &&
+              !matchesX &&
+              !composioHint &&
+              !matchingServers.length &&
+              !listed.length &&
+              !composioMatches.length &&
+              (!hasComposio || composioDirectory.length > 0) ? (
               <p className="rk-market-empty">
                 <Trans>No apps match your search.</Trans>
               </p>
@@ -1395,14 +1473,32 @@ export function PluginsOverlay({
             ))}
             {composioItem && (!query.trim() || composioMatches.length > 0) && (!composioHint || composioReady) ? (
               <section className="rk-market-group" data-testid="composio-apps">
-                <h2><Trans>Apps through Composio</Trans><span>{composioDirectory.length || COMPOSIO_APPS.length}</span></h2>
+                <h2>
+                  <Trans>Apps through Composio</Trans>
+                  <span>
+                    {query.trim()
+                      ? composioMatches.length
+                      : composioDirectory.length || COMPOSIO_APPS.length}
+                  </span>
+                </h2>
                 <p className="mb-2 text-xs text-muted-foreground">
                   {composioReady ? <Trans>Click one and a Mico will send you a link to approve it.</Trans> : <Trans>Connect Composio first, then these apps work through it.</Trans>}
                 </p>
                 {!query.trim() && !composioBrowse ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    {COMPOSIO_APPS.map((name) => (
-                      <Button key={name} size="sm" variant="outline" data-testid="composio-app-chip"
+                    {[
+                      "Gmail",
+                      "Google Calendar",
+                      "Outlook",
+                      "Google Sheets",
+                      "Slack",
+                      "GitHub",
+                    ].map((name) => (
+                      <Button
+                        key={name}
+                        size="sm"
+                        variant="outline"
+                        data-testid="composio-app-chip"
                         disabled={composioReady && !onStartChat}
                         onClick={() => pickComposioApp(name)}>{name}</Button>
                     ))}
@@ -1415,12 +1511,20 @@ export function PluginsOverlay({
                 ) : (
                   <>
                     <div className="rk-market-rows" data-testid="composio-app-rows">
-                      {composioMatches.slice(0, composioShown).map((app) => (
+                      {composioMatches.slice(0, composioShown).map((app) => providers || composioHint ? (
+                        <div key={app.slug} data-testid="composio-app-row" className="min-w-0">
+                          <Button type="button" variant="ghost" className="h-11 w-full justify-between px-2"
+                            disabled={composioReady && !onStartChat} onClick={() => pickComposioApp(app.name)}>
+                            <span className="min-w-0 truncate font-medium">{app.name}</span>
+                            <span className="text-sm text-muted-foreground"><Trans>Connect</Trans></span>
+                          </Button>
+                        </div>
+                      ) : (
                         <div key={app.slug} data-testid="composio-app-row" className="flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2">
                           <ConnectorIcon name={app.name} logo={`https://logos.composio.dev/api/${app.slug}`} />
                           <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground">{app.name}</div>
                           <Button type="button" variant="secondary" size="sm" disabled={composioReady && !onStartChat}
-                            onClick={() => pickComposioApp(app.name)}><Plus size={14} /><Trans>Connect</Trans></Button>
+                            onClick={() => pickComposioApp(app.name)}><Trans>Connect</Trans></Button>
                         </div>
                       ))}
                     </div>
@@ -1436,6 +1540,16 @@ export function PluginsOverlay({
                 )}
               </section>
             ) : null}
+            {providers && (
+              <Button
+                variant="link"
+                size="sm"
+                className="min-h-11"
+                onClick={() => setAdvancedOpen(true)}
+              >
+                <Trans>Add custom</Trans>
+              </Button>
+            )}
             {listed.length > rendered.length ? (
               <Button
                 variant="ghost"

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { updateMicoSettings } from "./mico-settings.js";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
 
 const actor = { userId: "u1", spaceId: "s1" } as never;
 
@@ -13,6 +14,7 @@ function setup(preferences: Record<string, unknown>) {
       return [];
     }),
     user: {
+      update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 })),
       findUniqueOrThrow: vi.fn(async () => ({ micoDefaults: {}, micoSettingsVersion: 1 })),
     },
@@ -27,8 +29,18 @@ function setup(preferences: Record<string, unknown>) {
     },
   };
   const db = { $transaction: async (fn: (client: unknown) => Promise<unknown>) => fn(tx) } as never;
-  return { db, update, locked: () => lockedIds };
+  return { db, update, updateUser: tx.user.update, locked: () => lockedIds };
 }
+
+it("versions a follow-up edit made through the general Mico settings", async () => {
+  const { db, updateUser } = setup({});
+  const followUps = { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false };
+  const start = Date.now();
+  await updateMicoSettings(db, actor, { revision: 1, kind: "defaults", patch: { followUps } });
+  expect(updateUser.mock.calls[0]?.[0].data.micoDefaults.followUpProfileAt).toBeGreaterThanOrEqual(start);
+  await updateMicoSettings(db, actor, { revision: 2, kind: "defaults", patch: { responseStyle: "natural" } });
+  expect(updateUser.mock.calls[1]?.[0].data.micoDefaults).not.toHaveProperty("followUpProfileAt");
+});
 
 describe("updateMicoSettings with preferences this server cannot read", () => {
   it("refuses a single Mico and leaves its preferences untouched", async () => {

@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "読み取り専用"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9478,6 +9478,211 @@ msgstr "メールの新着情報を確認"
 msgid "Check a calendar update"
 msgstr "カレンダーの変更を確認"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "アプリを接続"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "有効なアカウントを1件に特定できません。接続を確認し、再読み込みしてください。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "チャットのフォローアップ"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "フォローアップは一時停止中です。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "各Micoが自分のプライベートチャットを確認します。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "メインのMicoだけが自分のチャットを確認します。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "変更すると評価とメールボックスへのアクセス権が削除されます。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "非公開の提案や下書きを受け取るMicoを選びます。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "ほかのMicoも含める"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "利用上限は共通です。メールと下書きはメインのMicoのみが扱います。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} クレジット"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "ほかのフォローアップ"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "例：明日の会議の変更"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google カレンダー"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "次の確認 · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "許可された情報源のみを読み取ります。確認ごとにクレジットを消費する場合があります。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "スケジュールと確認内容"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "返信、下書き、GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "このMicoの返信と定期確認を有効にしてから、GmailまたはGitHubを接続してください。"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "有効なアカウントで返信、送信済みメール、リンクされたプルリクエストを読み取ります。送信は行いません。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "{count}件中{started}件のMicoで毎日の確認を有効にしました。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "すべてのアプリ"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "確認を予約するにはMicoを作成してください。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "自動化"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "{count}件のMicoの毎日の確認を設定"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "各Micoが毎朝8時に許可された情報源を確認します。クレジットを消費する場合があります。既存のスケジュール、一時停止、イベント確認は変更されません。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "毎日の確認を有効にする"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "これらのMicoを個別に確認"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "確認事項がある場合のみクレジットを消費します。"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "確認とリマインダー"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "通知時間帯"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "ソースは4つまで選べます。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "自動フォローアップ"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Mico がプライベートチャットの期限や返信待ちを見つけます。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "接続"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "接続を読み込めませんでした。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "変更を保存できませんでした。もう一度お試しください。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "まず Mico を作成してください。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "定期チェック"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "対象を 4 つまで選べます。変更の確認にクレジットを使用する場合があります。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "変更"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Mico またはモデルが変更されました。選択を確認すると再開します。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "オフ"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "タイムゾーン"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "非公開のフォローアップ"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "この Mico の通知は一時停止中です。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "選択を解除"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "未対応の項目"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "このプライベートチャットからの提案を許可します。通知設定が適用されます。外部には送信されません。"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "接続を解除するとフィードバックと関連する権限が削除されます。チャットは残ります。"
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "音声"
@@ -9684,8 +9889,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Micoへの指示や動作の設定を管理します。"
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Micoが確認する内容と支出の上限を決めます。"
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "フォローアップ、接続済みのアカウント、通知を管理します。"
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

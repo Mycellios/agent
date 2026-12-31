@@ -13,6 +13,7 @@ describe("describeRunActivity", () => {
     ["schedule_update", { kind: "schedule_write" }],
     ["schedule_list", { kind: "schedule_read" }],
     ["await_event", { kind: "wait" }],
+    ["proactivity_items", { kind: "notes" }],
     ["shell", { kind: "command" }],
     ["edit_file", { kind: "edit_files" }],
     ["web_search", { kind: "web_search" }],

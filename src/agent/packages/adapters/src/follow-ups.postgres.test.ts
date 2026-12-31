@@ -1,5 +1,6 @@
+import { explicitPlans,mergeFollowUps, type State as PlanState } from "./follow-up-policy.js";
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
-import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { OPEN_LOOPS_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { followUpNotice } from "./assistance-notice.js";
 import { inboxSignal, assistanceView, updateAssistance, dispatchAssistance, AssistanceConflict } from "./assistance.js";
 import type { AssistanceUpdate } from "@mycellios/contracts";
@@ -11,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asSystem, createDb, runAsTenant, type PrismaClient } from "@mycellios/db";
 import { MicoDefaults, DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
+import { updateProactiveLook } from "./proactive-look.js";
 import { access, handleFollowUp, followUpContext } from "./follow-ups.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -122,6 +124,21 @@ const url = process.env.TEST_DATABASE_URL;
     return { jobs, resolveModel, transport, prisma: db.prisma, notifications };
   }
   const past = new Date("2026-12-18T08:00:00Z");
+  it("retains a recent missed deadline only in the private list, without sending a late alert", async () => {
+    await send(text, past);
+    const deps = fixture();
+    await run(deps);
+    vi.setSystemTime(new Date("2026-12-18T15:01:00Z"));
+    const [missed] = (await read()).offers;
+    expect(missed?.title).toContain("propuesta");
+    expect(Date.parse(missed!.due!)).toBeLessThan(Date.now());
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toBe("");
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    expect((await selectPrimary()).offers[0]?.title).toContain("propuesta");
+    vi.setSystemTime(new Date("2026-12-19T15:01:00Z"));
+    expect((await read()).offers).toEqual([]);
+  });
   it("reviews a single owner's message once, shares the budget and publishes one private alert across retries", async () => {
     await send(text, past);
     const deps = fixture();
@@ -137,10 +154,106 @@ const url = process.env.TEST_DATABASE_URL;
     >`SELECT result::text FROM local_memory_reviews WHERE "threadId"=${threadId}`;
     expect(raw[0]?.result).not.toContain("propuesta");
     await Promise.all([run(deps, "alert"), run(deps, "alert")]);
-    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(1);
+    const messages = await system.message.findMany({ where: { threadId, role: "bot" } });
+    expect(messages.map(({ blocks }) => blocks)).toEqual([
+      [{
+        kind: "text",
+        text: "Te propongo cómo avanzar con lo que tienes pendiente.\n\n- 15:00 · ¿Revisamos la propuesta?",
+      }],
+    ]);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
     expect(deps.notifications.send).toHaveBeenCalledOnce();
     expect(JSON.stringify(deps.notifications.send.mock.calls)).not.toContain("propuesta");
     expect(await system.event.count({ where: { threadId, type: "thread.message.created" } })).toBe(1);
+  });
+  it.each(["later", "dismiss", "done"] as const)("respects %s for ordinary plans in context and delivery", async action => {
+    await send(text, past);
+    const deps = fixture();
+    await run(deps);
+    const view = await read();
+    const plan = view.offers[0]!;
+    expect(plan.id).toMatch(/^plan:/);
+    if (action === "done") {
+      const { pinKey } = await import("./plan-history.js");
+      await system.user.update({
+        where: { id: scope.userId },
+        data: { micoDefaults: { planFeedback: [{ key: pinKey(scope, plan.id), done: true }] } },
+      });
+    } else await change(view.revision, { kind: "rate", id: plan.id, action });
+    const after = await read();
+    if (action === "later") expect(after.offers[0]?.laterUntil).toBe(+now + 7_200_000);
+    else expect(after.offers).toEqual([]);
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toBe("");
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
+  it("withdraws the purchase if the preceding private reply disappears after quoting", async () => {
+    const deps = fixture();
+    const question = await send("¿Qué queda pendiente?", past);
+    const task = await system.task.create({ data: { ...scope, threadId, prompt: "question", status: "completed" } });
+    const answer = await system.run.create({
+      data: { ...scope, threadId, taskId: task.id, status: "completed", trigger: "user",
+        sourceMessageId: question.id, requestedByUserId: scope.userId },
+    });
+    const previous = await send("La propuesta comercial.", past);
+    await system.message.update({ where: { id: previous.id }, data: {
+      role: "bot", botId: scope.botId, runId: answer.id,
+    } });
+    await send("Tengo que enviarla hoy a las 15:00", past);
+    const transport = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/quote")) await system.message.delete({ where: { id: previous.id } });
+      return transport(url, init);
+    });
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledOnce();
+    const request = JSON.parse(String(deps.transport.mock.calls[0]![1]!.body));
+    expect(JSON.parse(request.messages[1].content).messages[1].precedingAssistantReply).toBe("La propuesta comercial.");
+    expect(await system.localMemoryReview.count({ where: { threadId } })).toBe(0);
+  });
+  it("groups the three closest deadlines and sends the remaining one later on the same day", async () => {
+    const deps = fixture();
+    deps.resolveModel.mockRejectedValue(new Error("offline"));
+    for (const [name, time] of [["viaje", 16], ["contrato", 15], ["presupuesto", 14], ["informe", 13]]) {
+      await send("Tengo que enviar el " + name + " hoy a las " + time + ":00", past);
+    }
+    await run(deps);
+    await run(deps, "alert");
+    const grouped = await read();
+    expect(grouped.offers).toHaveLength(4);
+    expect(grouped.offers.map(o => o.alertAt)).toEqual([+now, +now, +now, undefined]);
+    const first = await system.message.findFirstOrThrow({ where: { threadId, role: "bot" } });
+    expect(first.blocks).toEqual([{
+      kind: "text",
+      text: [
+        "Te propongo cómo avanzar con lo que tienes pendiente.",
+        "",
+        "- 13:00 · ¿Revisamos el informe antes del envío?",
+        "- 14:00 · ¿Revisamos el presupuesto antes del envío?",
+        "- 15:00 · ¿Revisamos el contrato antes del envío?",
+      ].join("\n"),
+    }]);
+    expect(deps.transport).not.toHaveBeenCalled();
+    await system.message.update({ where: { id: first.id }, data: { createdAt: now } });
+    vi.setSystemTime(now.getTime() + 16 * 60000);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(now.getTime() + 31 * 60000);
+    await Promise.all([run(deps, "alert"), run(deps, "alert")]);
+    expect(deps.notifications.send).toHaveBeenCalledTimes(2);
+    const messages = await system.message.findMany({ where: { threadId, role: "bot" }, orderBy: { seq: "asc" } });
+    expect(messages).toHaveLength(2);
+    expect(JSON.stringify(messages[1]?.blocks)).toContain("16:00 · ¿Revisamos el viaje antes del envío?");
+    const newest = await read();
+    expect(newest.offers[0]).toMatchObject({ title: expect.stringContaining("viaje"), alertAt: Date.now() });
+    expect(newest.offers.filter(o => o.alertAt)).toHaveLength(1);
+    const selected = await selectPrimary();
+    expect(selected.offers).toHaveLength(4);
+    expect(selected.offers[0]?.id).not.toBe(newest.offers[0]!.id);
+    expect(selected.offers[0]?.alertAt).toBe(Date.now());
+    const later = await change(selected.revision, { kind: "rate", id: selected.offers[0]!.id, action: "later" });
+    expect(later.offers[0]?.title).toContain("informe");
+    expect(later.offers.at(-1)?.laterUntil).toBe(Date.now() + 7_200_000);
   });
   it("does not interrupt chat or post a deadline after a new cancellation", async () => {
     const deps = fixture();
@@ -250,9 +363,10 @@ const url = process.env.TEST_DATABASE_URL;
     expect(deps.transport).toHaveBeenCalledTimes(1);
     expect(await system.localMemoryReview.count({ where: { threadId } })).toBe(0);
   });
-  it("enforces the daily review count across a Space even on zero-cost analyses", async () => {
+  it.each([false, true])("processes a thirteenth batch without waiting for midnight (local: %s)", async local => {
     const deps = fixture();
     await send(text, past);
+    if (local) deps.resolveModel.mockRejectedValue(new Error("offline"));
     for (let i = 0; i < 12; i++)
       await system.localMemoryReview.create({
         data: {
@@ -268,13 +382,30 @@ const url = process.env.TEST_DATABASE_URL;
         },
       });
     await run(deps);
-    expect(deps.transport).not.toHaveBeenCalled();
+    expect(deps.transport).toHaveBeenCalledTimes(local ? 0 : 2);
+    expect(await system.localMemoryReview.count({ where: { threadId, status: "completed" } })).toBe(13);
+  });
+  it("persists quiet reviews, groups new messages and expedites a deadline", async () => {
+    const deps = fixture();
+    for (const minutes of [5, 3, 1]) {
+      await send("¿Qué es un mapa mental?", new Date(now.getTime() - minutes * 60000));
+      await run(deps);
+    }
+    expect(deps.transport).toHaveBeenCalledTimes(4);
     expect(deps.jobs.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         payload: { threadId, followUp: "review" },
-        availableAt: new Date("2026-12-19T00:00:00Z"),
+        replaceKey: "follow-up:collect:" + threadId,
+        availableAt: new Date(now.getTime() + 14 * 60000),
       }),
     );
+    await send(text, now);
+    vi.setSystemTime(now.getTime() + 60000);
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(6);
+    vi.setSystemTime(now.getTime() + 14 * 60000);
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(6);
   });
   it("respects the existing shared Credit ceiling", async () => {
     const deps = fixture();
@@ -326,6 +457,46 @@ const url = process.env.TEST_DATABASE_URL;
     await system.message.delete({ where: { id: source.id } });
     await run(deps, "alert");
     expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
+  it("rechecks the current quiet hours when an already scheduled check-in wakes", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await run(deps);
+    await system.user.update({
+      where: { id: scope.userId },
+      data: { micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, startHour: 13 } } },
+    });
+
+    const resume = new Date("2026-12-18T13:00:00Z");
+    await run(deps, "alert");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(0);
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenLastCalledWith(followUpJob(threadId, "alert", resume));
+
+    vi.setSystemTime(resume);
+    await run(deps, "alert");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(1);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+  });
+  it("withholds a check-in if the main chat loses privacy or the reviewed source is edited", async () => {
+    const deps = fixture();
+    const source = await send(text, past);
+    await run(deps);
+
+    await system.thread.update({ where: { id: threadId }, data: { memberUserId: "not-private" } });
+    await run(deps, "alert");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(0);
+
+    await system.thread.update({ where: { id: threadId }, data: { memberUserId: null } });
+    await system.message.update({
+      where: { id: source.id },
+      data: { blocks: [{ kind: "text", text: "La propuesta ya no hace falta." }] },
+    });
+    await run(deps, "alert");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(0);
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    expect(deps.transport).toHaveBeenCalledTimes(2);
   });
   it("quotes and executes a cheaper same-family model using the configured connection", async () => {
     const deps = fixture();
@@ -458,6 +629,101 @@ const url = process.env.TEST_DATABASE_URL;
         change,
       }),
     );
+  it("reopens a single verified cancellation, pins it, and rejects stale or edited sources",async()=>{
+    let state:PlanState={items:[],lastAlert:null,contextStart:0};
+    const messages=[];
+    for(const body of ["Tengo que entregar el informe mañana a las 16:00.","Cancelado el informe"]){
+      const row=await send(body,new Date(+now-300000+messages.length*60000));
+      const source={id:row.id,at:row.createdAt.toISOString(),text:body};
+      messages.push(source);
+      state=mergeFollowUps(state,[source],explicitPlans([source],state,"UTC"),DEFAULT_FOLLOW_UP_SETTINGS,"UTC","");
+    }
+    expect(state.changes?.[0]?.kind).toBe("cancelled");
+    const id=randomUUID();
+    await system.localMemoryReview.create({data:{id,...scope,threadId,generation:-1,lastSeq:1,status:"completed",connectionDigest:"local-rules",idempotencyKey:id,result:state}});
+    const view=await read();
+    const entry=view.planHistory![0]!;
+    expect(entry.before).toContain("informe");
+    const restore={kind:"restore",id:entry.id,version:entry.version} as const;
+    await expect(change(view.revision,{...restore,version:"obsolete"})).rejects.toThrow();
+    const next=await change(view.revision,restore);
+    expect(next.planHistory??[]).toEqual([]);
+    expect(next.offers[0]?.title).toContain("informe");
+    const pinned=await change(next.revision,{kind:"pin",id:next.offers[0]!.id,enabled:true});
+    expect(pinned.offers[0]?.pinned).toBe(true);
+    await expect(change(pinned.revision,restore)).rejects.toThrow();
+    await system.localMemoryReview.update({where:{id},data:{result:state}});
+    await system.message.update({where:{id:messages[0]!.id},data:{blocks:[{kind:"text",text:"Cambio de contexto"}]}});
+    expect((await read()).planHistory??[]).toEqual([]);
+    await expect(change(pinned.revision,restore)).rejects.toThrow();
+  });
+  it("synchronizes only a newer alert profile, preserving local sources and paused reviews",async()=>{
+    const view=await read();
+    const paused=await change(view.revision,{kind:"topics",settings:{...view.settings,enabled:false}});
+    const profile={kind:"syncProfile",userId:scope.userId,at:paused.profileAt!+1,startHour:7,endHour:17,zone:"Asia/Tokyo",alerts:false} as const;
+    await expect(change(paused.revision,{...profile,userId:"another"})).rejects.toThrow();
+    const synced=await change(paused.revision,profile);
+    expect(synced).toMatchObject({profileAt:profile.at,zone:"Asia/Tokyo",alertsEnabled:false,settings:{enabled:false,startHour:7,endHour:17},controls:paused.controls});
+    await expect(change(synced.revision,profile)).rejects.toThrow();
+    await expect(change(synced.revision,{...profile,at:profile.at+1,startHour:19})).rejects.toThrow();
+  });
+  it("synchronizes the master switch and topics without granting contact, sources or spending authority", async () => {
+    const primary = await selectPrimary();
+    expect(primary).toMatchObject({ profileVersion: 2, profileUserId: scope.userId, controls: { contact: false } });
+    const settings = { ...primary.settings, enabled: false, waiting: false, goal: false, idea: true };
+    const incoming = {
+      kind: "syncProfile" as const, userId: scope.userId, at: +now + 1,
+      startHour: settings.startHour, endHour: settings.endHour, zone: "Europe/Madrid", alerts: false, settings,
+    };
+    const paused = await change(primary.revision, incoming);
+    expect(paused).toMatchObject({
+      settings, zone: incoming.zone, profileAlerts: false, controls: primary.controls,
+      primaryId: primary.primaryId, drafts: false, githubId: null,
+    });
+    await expect(change(primary.revision, { ...incoming, at: +now + 2 })).rejects.toThrow();
+    await expect(change(paused.revision, { ...incoming, at: +now + 2, startHour: 4 })).rejects.toThrow();
+    await expect(change(paused.revision, { ...incoming, at: +now + 300_001 })).rejects.toThrow();
+    const resume = { ...incoming, at: +now + 2, alerts: true, settings: { ...settings, enabled: true } };
+    const resumed = await change(paused.revision, resume);
+    expect(resumed).toMatchObject({
+      settings: resume.settings, profileAlerts: true, alertsEnabled: false,
+      primaryId: primary.primaryId, controls: primary.controls, drafts: false, githubId: null,
+    });
+    await expect(change(resumed.revision, incoming)).rejects.toThrow();
+    const local = await change(resumed.revision, { kind: "topics", settings });
+    expect(local.profileAt).toBeGreaterThan(resume.at);
+    expect(local.controls).toEqual(primary.controls);
+  });
+  it("mutes without a primary, preserves private work and does not grant access when alerts resume", async () => {
+    const before = await read();
+    expect(before).toMatchObject({ primaryId: null, alertsEnabled: true });
+    const muted = await change(before.revision, { kind: "alerts", enabled: false });
+    expect(muted).toMatchObject({
+      alertsEnabled: false,
+      settings: before.settings,
+      primaryId: null,
+    });
+    const other = await peer();
+    expect(await other.session()).toMatchObject({ notify: false });
+    const hours = await change(muted.revision, {
+      kind: "topics",
+      settings: { ...muted.settings, startHour: 10 },
+    });
+    expect(hours.alertsEnabled).toBe(false);
+    const resumed = await change(hours.revision, { kind: "alerts", enabled: true });
+    expect(resumed).toMatchObject({
+      primaryId: null,
+      alertsEnabled: true,
+      settings: { startHour: 10 },
+    });
+    expect(await other.session()).toMatchObject({ notify: true, selected: null });
+    expect(
+      await system.routine.count({
+        where: { userId: scope.userId, createdByTokenName: PROACTIVE_LOOK_SOURCE },
+      }),
+    ).toBe(0);
+  });
+
   async function selectPrimary() {
     const state = await read();
     const bot = state.bots.find((b) => b.id === scope.botId)!;
@@ -467,7 +733,204 @@ const url = process.env.TEST_DATABASE_URL;
       version: bot.version,
     });
   }
-  it("keeps the primary's zone out of strict legacy defaults across edits and primary switches", async () => {
+  it("connects one private chat without turning on drafts or external access or replacing a prior selection", async () => {
+    const other = await peer();
+    const original = await read();
+    const muted = await change(original.revision, { kind: "alerts", enabled: false });
+    const bot = muted.bots.find((item) => item.id === scope.botId)!;
+    const link = { kind: "connectChat" as const, botId: bot.id, version: bot.version };
+    await expect(change(muted.revision, { ...link, version: "stale" })).rejects.toThrow(
+      AssistanceConflict,
+    );
+    const linked = await change(muted.revision, link);
+    expect(linked).toMatchObject({
+      primaryId: scope.botId,
+      alertsEnabled: false,
+      canConnectChat: false,
+      drafts: false,
+      controls: { contact: false, mailboxId: null },
+      githubId: null,
+      includeOtherMicos: true,
+    });
+    expect(await other.session()).toMatchObject({ notify: false, selected: null });
+    await expect(change(linked.revision, link)).rejects.toThrow(AssistanceConflict);
+    const consent = await change(linked.revision, { kind: "drafts", enabled: true });
+    expect(consent.drafts).toBe(true);
+    expect((await change(consent.revision, { kind: "drafts", enabled: false })).drafts).toBe(false);
+  });
+
+  it("keeps a private chat revocable after model confirmation without carrying over AI drafts", async () => {
+    const other = await peer();
+    const before = await read();
+    const bot = before.bots.find((item) => item.id === scope.botId)!;
+    const linked = await change(before.revision, {
+      kind: "connectChat",
+      botId: bot.id,
+      version: bot.version,
+    });
+    await change(linked.revision, { kind: "drafts", enabled: true });
+    await system.bot.update({ where: { id: bot.id }, data: { modelId: "changed" } });
+    const pending = await read();
+    expect(pending.confirm).toBe(true);
+    expect(await other.session()).toBeNull();
+    const renewed = await change(pending.revision, {
+      kind: "select",
+      botId: bot.id,
+      version: pending.bots.find((item) => item.id === bot.id)!.version,
+    });
+    expect(renewed).toMatchObject({
+      confirm: false,
+      linkedChat: true,
+      includeOtherMicos: true,
+      drafts: false,
+      controls: { mailboxId: null },
+    });
+    expect(await other.session()).toMatchObject({ selected: null });
+    expect(
+      await change(renewed.revision, { kind: "select", botId: null, version: null }),
+    ).toMatchObject({ linkedChat: false, primaryId: null, canConnectChat: true });
+  });
+  async function peer() {
+    const { userId, spaceId } = scope;
+    const bot = await system.bot.create({ data: { userId, spaceId, name: "Other", color: "ink" } });
+    const thread = await system.thread.create({ data: { userId, spaceId, botId: bot.id } });
+    const deps = fixture();
+    return {
+      bot,
+      thread,
+      deps,
+      session: () => runAsTenant(scope, () => access(db.prisma, thread.id, now)),
+      context: () => runAsTenant(scope, () => followUpContext(db.prisma, thread.id, true)),
+      work: (kind: "review" | "alert") =>
+        runAsTenant(scope, () => handleFollowUp(deps, thread.id, kind)),
+    };
+  }
+  it("checks the displayed daily setup against private chat ownership and schedule changes at activation", async () => {
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "1");
+    const other = await peer();
+    const deps = {
+      ...fixture(),
+      events: { append: vi.fn() } as unknown as import("@mycellios/db").ThreadEvents,
+    };
+    const start = (botId: string) =>
+      runAsTenant(scope, () =>
+        updateProactiveLook(
+          deps,
+          { ...scope, botId },
+          { onlyIfNew: true, every: "daily", enabled: true },
+        ),
+      );
+    expect((await read()).bots.filter((b) => b.canStartDaily)).toHaveLength(2);
+    await system.thread.update({
+      where: { id: other.thread.id },
+      data: { memberUserId: "elsewhere" },
+    });
+    expect(await start(other.bot.id)).toMatchObject({ ok: false });
+    await system.thread.update({ where: { id: other.thread.id }, data: { memberUserId: null } });
+    await system.routine.create({
+      data: {
+        ...scope,
+        botId: other.bot.id,
+        threadId: other.thread.id,
+        name: "Evening",
+        prompt: "",
+        active: false,
+        crons: ["0 19 * * *"],
+        createdByTokenName: OPEN_LOOPS_SOURCE,
+      },
+    });
+    expect((await read()).bots.filter((b) => b.canStartDaily).map((b) => b.id)).toEqual([
+      scope.botId,
+    ]);
+    expect(await start(other.bot.id)).toMatchObject({ ok: false });
+    expect(await start(scope.botId)).toEqual({ ok: true });
+    expect(await start(scope.botId)).toMatchObject({ ok: false, code: "busy" });
+    const rows = await system.routine.findMany({
+      where: { spaceId: scope.spaceId, createdByTokenName: PROACTIVE_LOOK_SOURCE },
+    });
+    expect(rows).toMatchObject([{ botId: scope.botId, active: true, crons: ["0 8 * * *"] }]);
+    expect((await read()).bots.some((b) => b.canStartDaily)).toBe(false);
+    expect(deps.transport).not.toHaveBeenCalled();
+  });
+  it("keeps other private chats independent, opt-in and within the primary's allowance and contact settings", async () => {
+    const other = await peer();
+    await send(text, past, other.thread.id);
+    await send("I need to call Laura tomorrow.", past);
+    const primary = await selectPrimary();
+    expect(primary.includeOtherMicos).toBe(false);
+    expect(await other.session()).toBeNull();
+    const limited = await change(primary.revision, {
+      kind: "controls",
+      controls: { ...primary.controls, limit: 0 },
+      mailboxVersion: null,
+    });
+    const active = await change(limited.revision, { kind: "otherMicos", enabled: true });
+    expect(active.includeOtherMicos).toBe(true);
+    expect(await other.session()).toMatchObject({
+      selected: null,
+      notify: false,
+      budget: { limit: 0 },
+    });
+    await other.work("review");
+    await other.work("alert");
+    expect(other.deps.transport).not.toHaveBeenCalled();
+    expect(other.deps.notifications.send).not.toHaveBeenCalled();
+    const context = await other.context();
+    expect(context).toContain("propuesta");
+    expect(context).not.toMatch(/Laura|incoming mail|GitHub/);
+    const peerPlan = (await read()).offers.find(o => o.sourceBotId === other.bot.id);
+    expect(peerPlan?.title).toContain("propuesta");
+    expect(peerPlan?.alertAt).toBeUndefined();
+    const notify = await change(active.revision, {
+      kind: "controls",
+      controls: { ...active.controls, contact: true },
+      mailboxVersion: null,
+    });
+    await other.work("alert");
+    await other.work("alert");
+    expect(other.deps.notifications.send).toHaveBeenCalledOnce();
+    const messages = await system.message.findMany({ where: { threadId: other.thread.id, role: "bot" } });
+    expect(messages).toHaveLength(1);
+    const checkIn = JSON.stringify(messages[0]?.blocks);
+    expect(checkIn).toContain("¿Revisamos la propuesta antes del envío?");
+    expect(checkIn).not.toContain("Laura");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(0);
+    await change(notify.revision, { kind: "otherMicos", enabled: false });
+    expect(JSON.stringify((await read()).offers)).not.toContain("propuesta");
+    expect(await other.context()).toBe("");
+  });
+  it("rechecks per-Mico pauses, privacy and primary validity before following another chat", async () => {
+    const other = await peer();
+    const selected = await selectPrimary();
+    const active = await change(selected.revision, { kind: "otherMicos", enabled: true });
+    await expect(
+      change(selected.revision, { kind: "otherMicos", enabled: false }),
+    ).rejects.toBeInstanceOf(AssistanceConflict);
+    expect(await other.session()).not.toBeNull();
+    await system.thread.update({
+      where: { id: other.thread.id },
+      data: { memberUserId: "not-private" },
+    });
+    expect(await other.session()).toBeNull();
+    await system.thread.update({ where: { id: other.thread.id }, data: { memberUserId: null } });
+    await system.bot.update({
+      where: { id: other.bot.id },
+      data: { micoPreferences: { openLoops: { enabled: false, hour: 19 } } },
+    });
+    expect(await other.session()).toBeNull();
+    await system.bot.update({ where: { id: other.bot.id }, data: { micoPreferences: {} } });
+    expect(await other.session()).not.toBeNull();
+    await system.bot.update({ where: { id: scope.botId }, data: { modelId: "changed" } });
+    expect(await other.session()).toBeNull();
+    const switched = await change(active.revision, {
+      kind: "select",
+      botId: other.bot.id,
+      version: active.bots.find((bot) => bot.id === other.bot.id)!.version,
+    });
+    expect(switched.includeOtherMicos).toBe(false);
+    expect(await runAsTenant(scope, () => access(db.prisma, threadId, now))).toBeNull();
+  });
+  it("keeps the account alert zone across primary changes without changing the personal timezone", async () => {
     const { userId, spaceId } = scope;
     const defaults = { responseStyle: "classic", gitCoauthor: false };
     await system.user.update({ where: { id: userId }, data: { micoDefaults: defaults } });
@@ -484,7 +947,7 @@ const url = process.env.TEST_DATABASE_URL;
     const updated = await change(active.revision, { kind: "topics", settings, zone });
     const user = await system.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user.timezone).toBe("UTC");
-    expect(user.micoDefaults).toEqual({ ...defaults, followUps: settings });
+    expect(user.micoDefaults).toEqual({ ...defaults, followUps: settings, followUpZone:zone, followUpProfileAt:+now });
     expect(MicoDefaults.safeParse(user.micoDefaults).success).toBe(true);
     expect(await read()).toMatchObject({ zone, settings, controls: { contact: true } });
     const edited = await change(updated.revision, { kind: "topics", settings: { ...settings, waiting: false } });
@@ -498,9 +961,10 @@ const url = process.env.TEST_DATABASE_URL;
     const session = await runAsTenant(scope, () => access(db.prisma, thread.id, now));
     expect(session?.zone).toBe(zone);
     const cleared = await change(switched.revision, { kind: "select", botId: null, version: null });
-    expect(cleared.zone).toBe("UTC");
-    await expect(change(cleared.revision, { kind: "topics", settings, zone })).rejects.toBeInstanceOf(AssistanceConflict);
-    expect(await read()).toMatchObject({ revision: cleared.revision, zone: "UTC", settings: { waiting: false } });
+    expect(cleared.zone).toBe(zone);
+    const reset=await change(cleared.revision, {kind:"topics",settings:cleared.settings,zone:"UTC"});
+    expect(reset.profileAt).toBeGreaterThan(updated.profileAt!);
+    expect(await read()).toMatchObject({ revision:reset.revision,zone:"UTC",settings:{waiting:false} });
   });
   it.each([false, true])("checks both quotes in the same purchase and drops deleted evidence (separate turns %s)", async (separate) => {
     const deps = fixture();
@@ -792,6 +1256,9 @@ const url = process.env.TEST_DATABASE_URL;
     expect(deps.notifications.send).toHaveBeenCalledTimes(2);
     await system.message.updateMany({ where, data: { createdAt: new Date() } });
     const state = await read();
+    const latest = state.history.findLast(r => r.action === "sent")!;
+    expect(state.offers[0]).toMatchObject({ id: latest.id, alertAt: latest.at });
+    expect(state.lastAlertAt).toBe(latest.at);
     expect(state.history.filter((r) => r.action === "sent").map((r) => r.id).sort())
       .toEqual(state.offers.map((o) => o.id).sort());
     await change(state.revision, { kind: "reset" });
@@ -942,6 +1409,115 @@ const url = process.env.TEST_DATABASE_URL;
     expect((await read()).offers[0]).toMatchObject({generated:true,draft:"¿Podemos revisar la propuesta?"});
     expect(deps.transport).toHaveBeenCalledTimes(2);
     expect((await change(enabled.revision,{kind:"drafts",enabled:false})).offers[0]?.generated).toBeUndefined();
+  });
+  it("pins only an explicitly selected active account, without fetching content or exposing its id", async () => {
+    const { userId, spaceId, botId } = scope;
+    const secret = await system.secret.create({
+      data: { userId, spaceId, kind: "mcp", ciphertext: "fixture" },
+    });
+    const server = await system.mcpServer.create({
+      data: {
+        userId,
+        spaceId,
+        name: "Personal",
+        slug: "composio-connect",
+        endpoint: "https://connect.composio.dev/mcp",
+        transport: "streamable_http",
+        secretId: secret.id,
+      },
+    });
+    await system.bot.update({
+      where: { id: botId },
+      data: { micoPreferences: { proactive: { enabled: true, every: "daily" } } },
+    });
+    await system.routine.create({
+      data: {
+        ...scope,
+        threadId,
+        name: "Look",
+        prompt: "",
+        active: true,
+        crons: ["0 8 * * *"],
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    const grant = await system.botMcpServer.create({
+      data: { ...scope, serverId: server.id, allowAllTools: true },
+    });
+    const account = (toolkit: string, id: string) => ({
+      toolkit,
+      has_active_connection: true,
+      connected_account: { id },
+    });
+    const response = (...rows: ReturnType<typeof account>[]) => ({
+      structuredContent: {
+        data: { session: { id: "fixture" }, toolkit_connection_statuses: rows },
+      },
+    });
+    const callServerTool = vi.fn(async () =>
+      response(account("gmail", "ca_private"), account("github", "ca_code")),
+    );
+    const consent = (revision: number, { id, version }: { id: string; version: string }) =>
+      runAsTenant(scope, () =>
+        updateAssistance(
+          db.prisma,
+          fixture().jobs,
+          scope,
+          { revision, change: { kind: "activeAccount", id, version } },
+          { callServerTool },
+        ),
+      );
+    const state = await selectPrimary();
+    const mailbox = state.mailboxes[0]!,
+      github = state.githubAccounts![0]!;
+    const denied = await system.userActionApprovalRule.create({
+      data: {
+        userId,
+        effect: "deny",
+        matchKind: "tool",
+        matchValue: "GMAIL_FETCH_EMAILS",
+      },
+    });
+    expect((await read()).mailboxes).toEqual([]);
+    await expect(consent(state.revision, mailbox)).rejects.toBeInstanceOf(AssistanceConflict);
+    expect(callServerTool).not.toHaveBeenCalled();
+    await system.userActionApprovalRule.delete({ where: { id: denied.id } });
+    await expect(consent(state.revision - 1, mailbox)).rejects.toBeInstanceOf(AssistanceConflict);
+    expect(callServerTool).not.toHaveBeenCalled();
+    callServerTool.mockResolvedValueOnce(
+      response(account("gmail", "ca_a"), account("gmail", "ca_b")),
+    );
+    await expect(consent(state.revision, mailbox)).rejects.toBeInstanceOf(AssistanceConflict);
+    expect((await read()).controls.mailboxId).toBeNull();
+    const connected = await consent(state.revision, mailbox);
+    expect(connected).toMatchObject({
+      controls: { mailboxId: mailbox.id, contact: false },
+      inbox: false,
+      drafts: false,
+    });
+    expect(JSON.stringify(connected)).not.toContain("ca_private");
+    const linked = await consent(connected.revision, github);
+    expect(linked.githubId).toBe(github.id);
+    expect(JSON.stringify(linked)).not.toContain("ca_code");
+    callServerTool.mockImplementationOnce(async () => {
+      await system.botMcpServer.delete({ where: { id: grant.id } });
+      return response(account("gmail", "ca_changed"));
+    });
+    await expect(consent(linked.revision, mailbox)).rejects.toBeInstanceOf(AssistanceConflict);
+    expect((await read()).mailStatus).toBe("unavailable");
+    expect(callServerTool).toHaveBeenCalledTimes(4);
+    expect(callServerTool).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining(scope),
+      "COMPOSIO_SEARCH_TOOLS",
+      expect.objectContaining({ queries: [{ use_case: "GMAIL_FETCH_EMAILS" }] }),
+    );
+    expect(callServerTool).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "COMPOSIO_MULTI_EXECUTE_TOOL",
+      expect.anything(),
+    );
   });
   it("requires a live personal assignment for both MCP tools and discards a revoked read",async()=>{
     const {userId,spaceId,botId}=scope;
