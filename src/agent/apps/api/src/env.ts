@@ -1,3 +1,5 @@
+import type { KeyObject } from "node:crypto";
+import { ownerOriginKey } from "./centinela-owner-proof.js";
 import { DEFAULT_REALTIME_MINI_PRICES, sharedComposioEnabled, type TelegramBotCredentials } from "@mycellios/adapters";
 import type { RealtimeCreditsConfig } from "./voice-realtime-credits.js";
 import { readEnv } from "@mycellios/core/legacy-env";
@@ -51,6 +53,8 @@ export interface AppEnv {
   mycelliosSso?: boolean;
   /** The dedicated release QA account (MYCELLIOS_QA_ACCOUNT_EMAIL and _PASSWORD_HASH); unset keeps it closed. */
   qaAccount?: QaAccountConfig;
+  /** Dedicated key to confirm the Centinela owner for PRE; unset or malformed keeps it closed. */
+  centinelaOwnerKey?: KeyObject;
   /** Why a QA account configuration that is present was ignored. */
   qaAccountIssue?: string;
   /** Desktop releases below this version are asked to update before continuing. */
@@ -294,6 +298,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     mycelliosSso: source.MYCELLIOS_SSO_ENABLED === "true" && Boolean(oidc),
     qaAccount: qa.account,
     qaAccountIssue: qa.issue,
+    centinelaOwnerKey: ownerOriginKey(optional(source.MYCELLIOS_CENTINELA_OWNER_KEY)),
     desktopMinimumVersion,
     defaultModelMaxTokens,
     defaultModelContextWindow,

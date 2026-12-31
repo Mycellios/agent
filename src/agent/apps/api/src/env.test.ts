@@ -1,3 +1,4 @@
+import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { legacyEnvName } from "@mycellios/core/legacy-env";
 import { describe, expect, it, vi } from "vitest";
 import { loadEnv } from "./env.js";
@@ -85,6 +86,20 @@ describe("loadEnv", () => {
     });
     expect(plain.qaAccount).toBeUndefined();
     expect(plain.qaAccountIssue).toBe("invalid password hash");
+  });
+  it("keeps the Centinela owner confirmation closed without a dedicated Ed25519 key", () => {
+    const encoded = (key: KeyObject) =>
+      key.export({ format: "der", type: "pkcs8" }).toString("base64");
+    const ec = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    for (const value of [undefined, "", "not-a-key", encoded(ec)]) {
+      expect(
+        loadEnv({ ...base, MYCELLIOS_CENTINELA_OWNER_KEY: value }).centinelaOwnerKey,
+      ).toBeUndefined();
+    }
+    const { privateKey } = generateKeyPairSync("ed25519");
+    expect(
+      loadEnv({ ...base, MYCELLIOS_CENTINELA_OWNER_KEY: encoded(privateKey) }).centinelaOwnerKey,
+    ).toBeDefined();
   });
   it("keeps calls off unless explicitly enabled", () => {
     expect(loadEnv(base).phoneCallsEnabled).toBe(false);
