@@ -1,5 +1,5 @@
 export const ICON_CACHE = "mycellios-notification-icons-v1";
-export const MAX_ICONS = 32;
+export const MAX_ICONS = 128;
 export type NotificationIdentity = {
   accountId: string;
   spaceId: string;
