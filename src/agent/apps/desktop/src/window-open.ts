@@ -1,14 +1,14 @@
+const MCP_OAUTH_NAME = "rakazo-mcp-oauth";
 const OAUTH_POPUP_NAMES = new Set([
   "rakazo-app-connect",
-  "rakazo-mcp-oauth",
+  MCP_OAUTH_NAME,
   "rakazo-sso-oauth",
   "rakazo-model-oauth",
   "rakazo-plugin-connect",
 ]);
 
 // The web client adds one lowercase UUID v4 (newClientId) per MCP sign-in.
-const MCP_OAUTH_POPUP =
-  /^rakazo-mcp-oauth-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MCP_OAUTH_SESSION = /^-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function shouldOpenInAppPopup(
   appOrigin: string | null,
@@ -28,7 +28,9 @@ export function shouldOpenInAppPopup(
   if (appOrigin !== null && target.origin === appOrigin) return isHttp;
   return (
     target.protocol === "https:" &&
-    (OAUTH_POPUP_NAMES.has(frameName) || MCP_OAUTH_POPUP.test(frameName))
+    (OAUTH_POPUP_NAMES.has(frameName) ||
+      (frameName.startsWith(MCP_OAUTH_NAME) &&
+        MCP_OAUTH_SESSION.test(frameName.slice(MCP_OAUTH_NAME.length))))
   );
 }
 

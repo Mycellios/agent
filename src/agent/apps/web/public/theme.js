@@ -36,7 +36,7 @@ if (typeof window !== "undefined") {
   const eligible = () =>
     window.location.href === initial &&
     !window.mycelliosDesktop &&
-    !window.rakazoDesktop &&
+    !/\bElectron\//.test(navigator.userAgent) &&
     !window.MycelliosNative;
   if (!eligible()) return;
   window.setTimeout(() => {

@@ -26,8 +26,16 @@ function boot(path = "/agent/sign-in", locale?: string, host?: string) {
     document,
     URL,
     localStorage: storage,
-    window: { location, setTimeout: schedule, ...(host ? { [host]: {} } : {}) },
-    navigator: { languages: ["da", "iw-IL", "es-ES"], language: "en" },
+    window: {
+      location,
+      setTimeout: schedule,
+      ...(host && host !== "Electron" ? { [host]: {} } : {}),
+    },
+    navigator: {
+      languages: ["da", "iw-IL", "es-ES"],
+      language: "en",
+      userAgent: host === "Electron" ? "Mozilla/5.0 Electron/42.0.0 Safari/537.36" : "Mozilla/5.0",
+    },
   });
   const root = document.querySelector("#root")!;
   const panel = root.querySelector<HTMLElement>(".app-startup-retry")!;
@@ -50,7 +58,7 @@ it("offers a single manual reload after the deadline, preserving the deployment 
     "/agent/sign-up?next=%2Fapp",
     "es",
   );
-  expect(root.firstElementChild?.getAttribute("data-rakazo-app-state")).toBe("session-pending");
+  expect(root.querySelector(".app-startup-status")?.textContent).toBe("Loading…");
   expect(panel.hidden).toBe(true);
   expect(schedule).toHaveBeenCalledWith(expect.any(Function), 15_000);
   expire();
@@ -94,7 +102,7 @@ it.each([
   expect(location.reload).not.toHaveBeenCalled();
 });
 
-it.each(["MycelliosNative", "mycelliosDesktop", "rakazoDesktop"])(
+it.each(["MycelliosNative", "mycelliosDesktop", "Electron"])(
   "leaves %s recovery to its host",
   (host) => {
     const { expire, panel } = boot("/agent/", "de", host);
