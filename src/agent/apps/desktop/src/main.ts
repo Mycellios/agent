@@ -216,7 +216,11 @@ async function openSystemInstaller(file: string): Promise<void> {
   if (failure) throw Error(failure);
 }
 
+// Electron sets this only for an MSIX/appx install. The Store owns updates there, and the
+// package (not the app) owns the taskbar identity and Windows startup.
+const storeBuild = process.windowsStore === true;
 const updaterEnvironment = {
+  store: storeBuild,
   packaged: app.isPackaged,
   version: app.getVersion(),
   disabled: process.env.MYCELLIOS_AGENT_UPDATES_ENABLED !== "1" || DISABLE_AUTO_UPDATE,
@@ -235,7 +239,8 @@ const automaticDesktopUpdater = new DesktopUpdateController(
 // Fedora RPM, Debian DEB and macOS disk images update from the same catalog as
 // Windows; AppImages and unpackaged builds own no package and get no offer.
 const catalogPackage: ManualPackageKind | null =
-  process.platform === "win32" && process.arch === "x64" ? "windows-x64"
+  storeBuild ? null
+    : process.platform === "win32" && process.arch === "x64" ? "windows-x64"
     : process.platform === "linux" && process.arch === "x64" ? linuxPackageKind(process.execPath)
       : process.platform === "darwin" ? macosPackageKind(process.arch)
         : null;
@@ -541,7 +546,7 @@ async function loadBackgroundPreference(profile: string) {
   }) : undefined;
   appBehavior = new AppBehavior({
     ...(macWake ? { wake: (enabled: boolean) => macWake.prepare(enabled) } : {}),
-    packaged: app.isPackaged, platform: process.platform,
+    packaged: app.isPackaged && !storeBuild, platform: process.platform,
     read: () => readPrivateFile(path.join(profile, "app-behavior.json"), 4096).catch(() => null),
     write: raw => writePrivateFile(path.join(profile, "app-behavior.json"), raw),
     login: { get: () => app.getLoginItemSettings().openAtLogin,
@@ -1769,7 +1774,7 @@ if (!hasSingleInstanceLock) {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
-  if (process.platform === "win32") app.setAppUserModelId(app.isPackaged
+  if (process.platform === "win32" && !storeBuild) app.setAppUserModelId(app.isPackaged
     ? "com.mycellios.agent.desktop" : "com.mycellios.agent.desktop.dev");
   installSessionPermissions(session.defaultSession, permissionTarget);
   const userDataDir = app.getPath("userData");

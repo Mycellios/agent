@@ -133,6 +133,8 @@ export type DesktopUpdatePhase =
   | "error";
 
 export interface DesktopUpdateState {
+  /** Microsoft Store install: offer no update check, download or installer link. */
+  managedByStore?: boolean;
   /** This install can accept restart consent before its verified package is ready. */
   canQueueUpdate?: boolean;
   updateQueued?: boolean;

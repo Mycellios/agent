@@ -10,9 +10,14 @@ export interface UpdaterEnvironment {
   packaged: boolean;
   version: string;
   disabled?: boolean;
+  /** Microsoft Store (MSIX) installs: the Store delivers every update. */
+  store?: boolean;
 }
 
 export function updaterSupport(env: UpdaterEnvironment): { supported: boolean; reason: string } {
+  if (env.store === true) {
+    return { supported: false, reason: "Updates are delivered by the Microsoft Store." };
+  }
   if (env.disabled === true) {
     return { supported: false, reason: "Automatic updates are turned off for this install." };
   }
@@ -31,6 +36,7 @@ export function initialUpdateState(env: UpdaterEnvironment): DesktopUpdateState 
     percent: null,
     message: support.supported ? null : support.reason,
     checkedAt: null,
+    ...(env.store === true ? { managedByStore: true } : {}),
   };
 }
 

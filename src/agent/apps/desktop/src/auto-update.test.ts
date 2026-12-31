@@ -57,6 +57,16 @@ function deferred() {
 }
 
 describe("updaterSupport", () => {
+  it("leaves every update of a Microsoft Store install to the Store", () => {
+    expect(updaterSupport({ ...packaged, store: true }).supported).toBe(false);
+    expect(initialUpdateState({ ...packaged, store: true })).toMatchObject({
+      phase: "unsupported",
+      managedByStore: true,
+      message: "Updates are delivered by the Microsoft Store.",
+    });
+    expect(initialUpdateState(packaged).managedByStore).toBeUndefined();
+  });
+
   it("only runs in an installed build that has not opted out", () => {
     expect(updaterSupport(packaged).supported).toBe(true);
     expect(updaterSupport({ packaged: false, version: "0.1.0" }).supported).toBe(false);
