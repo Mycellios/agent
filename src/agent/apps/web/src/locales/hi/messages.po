@@ -10428,3 +10428,15 @@ msgstr "अनुरोध को ड्राफ़्ट में वाप�
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "अनुरोध भेजें"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "क्या इससे आपको मदद मिली?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "अभी नहीं"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "आपका जवाब सहेजा नहीं जा सका। फिर से कोशिश करें।"

@@ -343,6 +343,7 @@ model User {
   pushToken                   PushToken?
   mobilePushDevices           MobilePushDevice[]
   signupSurvey                SignupSurvey?
+  taskFeedback                TaskFeedback[]
   computerRuns                ComputerRun[]
 
   @@unique([email])
@@ -371,6 +372,19 @@ model SignupSurvey {
   createdAt DateTime @default(now())
 
   @@map("signup_surveys")
+}
+
+/// Whether a finished task helped its person. Content-free, and kept when the chat is deleted.
+model TaskFeedback {
+  runId     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null when the person dismissed the question.
+  useful    Boolean?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("task_feedback")
 }
 
 model Session {

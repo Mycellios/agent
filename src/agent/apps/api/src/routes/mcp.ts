@@ -36,6 +36,7 @@ import {
   promptFocus,
   startOnboarding,
 } from "../onboarding.js";
+import { saveTaskFeedback } from "../task-feedback.js";
 import type { RouterContext } from "./context.js";
 import { computerContext } from "./shared.js";
 
@@ -887,6 +888,10 @@ export function mcpRoutes(ctx: RouterContext) {
           // The first save's time keeps a resubmission a duplicate of the same event.
           { id: context.actor.userId, at: saved.createdAt },
         );
+        return { ok: true as const };
+      }),
+      taskFeedback: authed.onboarding.taskFeedback.handler(async ({ context, input }) => {
+        await saveTaskFeedback(deps.prisma, context.actor.userId, input.useful);
         return { ok: true as const };
       }),
       start: authed.onboarding.start.handler(async ({ context, input }) => {

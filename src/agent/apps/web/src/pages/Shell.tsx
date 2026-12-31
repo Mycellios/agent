@@ -35,6 +35,7 @@ import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { pageNotificationIcon, useNotificationIcons } from "../lib/use-notification-icons";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
 import { PcAwayNotice } from "../components/PcAwayNotice";
+import { TaskFeedbackPrompt } from "../components/TaskFeedbackPrompt";
 import { PushPermissionPrompt } from "../components/PushPermissionPrompt";
 import { GitHubStarPrompt } from "../components/GitHubStarPrompt";
 import { ConversationContextMeter } from "../components/ConversationContextMeter";
@@ -5839,6 +5840,16 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             {(pendingTeam || connectedFailure && deviceSetup.available) &&
               <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
                 settings={() => openSettings("models")} />}
+            {bootstrapMe?.asksTaskFeedback && !guestMode && active && !inGroup && !recordingSkill ? (
+              <TaskFeedbackPrompt
+                key={activeSnapshot?.threadId ?? active.id}
+                run={activeSnapshot?.run}
+                onAnswer={async useful => {
+                  await rpc.onboarding.taskFeedback({ useful });
+                  setBootstrapMe(me => (me ? { ...me, asksTaskFeedback: false } : me));
+                }}
+              />
+            ) : null}
             {active && cloudApps?.active && (
               <div className="mx-auto max-w-3xl px-3 pb-2">
                 <CloudAppNotice model={cloudApps} name={active.name} />

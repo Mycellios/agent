@@ -4101,6 +4101,9 @@
   alone never opts an existing account into free providers. A lone first
   Mico may be an import. Offer manual setup in chat and never gate re-entry
   on a model. Without a signup survey, keep preferences and import in chat.
+  "Did this help you?" (`task-feedback.ts`, `TaskFeedbackPrompt.tsx`) asks accounts under 30 days old in
+  billing deployments, only after a person's own turn finishes while they watch: until a yes, at most
+  once a day and three times. The server picks the finished run; store the answer and ids, never text.
   Scope models.connectFreeMycellios retries to the account, Space and lead.
   Check exact-zero external mycellios/managed/free on the server before key
   creation and with the owned key. Never substitute a paid route or another provider.

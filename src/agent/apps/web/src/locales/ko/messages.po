@@ -10427,3 +10427,15 @@ msgstr "요청을 초안으로 복원"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "요청 보내기"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "도움이 되었나요?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "아직이요"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "답변을 저장할 수 없습니다. 다시 시도해 주세요."
