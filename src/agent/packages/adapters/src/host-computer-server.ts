@@ -9,7 +9,7 @@ import type { AdapterContext, AgentRuntime, ComputerRef } from "@mycellios/adapt
 import type { NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
 import { DESKTOP_WORKSPACE_REPORT_LIMIT } from "../../../../contracts/desktop-executor.js";
 import { forbiddenCloudApp } from "./cloud-app-policy.js";
-import type { AppControlRequest } from "./app-control.js";
+import type { AppControlRequest, AppControlResult } from "./app-control.js";
 import { AppControlRunner } from "./app-control-runner.js";
 import { DesktopAgentHost } from "./desktop-agent-host.js";
 import { safeNativeCommandError } from "./native-command-journal.js";
@@ -106,6 +106,14 @@ export async function* exportWorkspaceFrames(
         ...executable,
       };
   }
+}
+
+/** Exclusive use of this PC's applications by one cloud session, ended by its signal. */
+export interface CloudAppLease {
+  signal: AbortSignal;
+  run(request: AppControlRequest): Promise<AppControlResult>;
+  restore(windowId: string): Promise<AppControlResult>;
+  release(): void;
 }
 
 /** No renderer receives the credential. Docker reaches this listener through its host gateway. */
@@ -1119,7 +1127,7 @@ export async function startHostComputerServer(options: {
       if (!granted.size) groupFolders.delete(groupId);
     },
     isEnabled: () => enabled && !updating,
-    acquireCloudApps() {
+    acquireCloudApps(): CloudAppLease | undefined {
       if (!enabled || updating || !appControlAllowed || !appControl || cloudLease ||
           options.nativeScreen?.controlling() ||
           [...active.values()].some(work => !work || canChangeDesktop(work.method) || work.method === "nativeScreen") ||
