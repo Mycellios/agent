@@ -948,6 +948,14 @@ export const RU_MESSAGES: Record<string, string> = {
   "Chat Settings": "Настройки чата",
   "Settings: General": "Настройки: Общие",
   "Settings: Usage": "Настройки: Использование",
+  "{name} (could not read this file)": "{name} (не удалось прочитать файл)",
+  "{name} (empty file)": "{name} (пустой файл)",
+  "{name} (use a name of 1 to {limit} characters)":
+    "{name} (имя должно содержать от 1 до {limit} символов)",
+  "Could not open the file picker. Try again.":
+    "Не удалось открыть окно выбора файлов. Попробуйте ещё раз.",
+  "Added {accepted} of {total}. Skipped {items}":
+    "Добавлено {accepted} из {total}. Пропущено: {items}",
   "Skipped {items}": "Пропущен {items}",
   "{name} (max {count} attachments)": "{name} (не более {count} вложений)",
   "{name} (over {limit})": "{name} (более {limit})",

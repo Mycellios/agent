@@ -111,13 +111,23 @@ export function IncomingCall({
     if (document.visibilityState === "visible" || typeof Notification === "undefined") return;
     if (Notification.permission !== "granted") return;
     const preview = accountId && notificationPreferences(accountId).preview && accountNotificationSettings(accountId)?.previews;
-    const notice = new Notification(preview ? t`${bot.name} is calling you` : "Mycellios", {
-      icon: (preview && accountId && pageNotificationIcon(accountId, bot.spaceId, bot.id, bot.color)) || appPath("/mycellios/app-icon-v2-192.png"),
-      tag: `call:${call.callId}`,
-      requireInteraction: true,
-    });
-    notification.current = notice;
     notified.current.add(call.callId);
+    let notice: Notification;
+    try {
+      notice = new Notification(preview ? t`${bot.name} is calling you` : "Mycellios", {
+        icon:
+          (preview &&
+            accountId &&
+            pageNotificationIcon(accountId, bot.spaceId, bot.id, bot.color)) ||
+          appPath("/mycellios/app-icon-v2-192.png"),
+        tag: `call:${call.callId}`,
+        requireInteraction: true,
+      });
+    } catch {
+      // Some mobile browsers only support service worker notifications. Keep the in-app call.
+      return;
+    }
+    notification.current = notice;
     notice.onclick = () => {
       window.focus();
       notice.close();

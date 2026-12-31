@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "接続できません"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9758,6 +9758,813 @@ msgstr "インストール済みのバージョンと利用可能な更新を確
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "最近の実行履歴を調べて問題の原因を探ります。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{total} 件中 {accepted} 件を追加しました。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0}（空のファイル）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0}（名前は1～{ARTIFACT_NAME_MAX_LENGTH}文字にしてください）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "次のファイルは追加されませんでした"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "このブラウザーに下書きを保存できませんでした。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "ファイルをアップロードできませんでした。もう一度お試しください。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "この Mico は利用できません。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "アカウントと Mico を読み込めませんでした。接続を確認してもう一度お試しください。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "チームを作成できませんでした。もう一度お試しください。"
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "送信を確認できませんでした。再送する前に会話を確認してください。"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "テーマ"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "表示サイズ"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "送信のショートカット"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "緑"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "オレンジ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "青"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "紫"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "赤"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "グレー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "カスタム"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "サーバー設定"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "サーバーの色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "識別情報"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "設定を検索"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "設定が見つかりません。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "この設定を保存できませんでした。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "このデバイスで表示する接続名です。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "接続をひと目で見分けられます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "接続名と色はこのデバイスだけに保存されます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "接続への未保存の変更を破棄しますか？"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "編集を続ける"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "変更を破棄"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "サーバーの通知"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "メッセージのプレビューを表示"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "プッシュ通知のプレビューを表示"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "通知音"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "このデバイスで一時停止"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "すべてのデバイスで一時停止"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "通知を管理するにはこのサーバーに接続してください。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "現在のサーバー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "保存済みサーバー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "接続を管理"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "ログイン、会話、権限はサーバーごとに管理されます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "接続を変更しても会話が移動したり削除されたりすることはありません。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "実行中のタスクを完了し、下書きを保存して通話を終了してからサーバーを切り替えてください。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0}（添付ファイルは最大{maxCount}個）"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram の Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target} にファイルをアップロード"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "ファイルを添付"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0}（未アップロード）"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "この端末で利用できる音声がありません。返信はチャットで読めます。"
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "端末でこの返信を読み上げられませんでした。"
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "アカウントを作成すると、{SPORE_WELCOME_REWARD} Spore と 0.20 クレジットを受け取れます。"
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "お客様のデータは Mycellios の提供にのみ使用します。販売することはありません。"
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "続行すると、<0>利用規約</0>に同意し、<1>プライバシーポリシー</1>を読んだことを確認したものとみなされます。"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "送信する前にチャットでメンションを確認するか、削除してください。"
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "画面でリクエストの全内容を確認してください。"
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "音声入力が中断されました。準備ができたらもう一度お試しください。"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "送信する前にチャットでスキルを確認するか、削除してください。"
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "送信する前にチャットでこの下書きを確認してください。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "送信を確認できません"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "タスクを送信しました"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "再送信"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "サポート職で進行中の採用選考の状況をまとめて"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "応募書類を確認中"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "文書検索に関する最近の論文を探して"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "arxiv.org を検索中"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Northwind Traders との通話メモをまとめて"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "メモを準備中"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "次のチーム合宿を企画して"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "候補を比較中"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "この論文を読んで研究結果を要約して"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "論文を読んでいます"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "前回の会議で得た連絡先を整理して"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "連絡先を整理中"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "タスクの例です。実際には実行されていません。"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "待機中"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "タスクを Mico に割り当てる"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Mico を検索"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Mico を検索…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "端末の音声機能を準備できませんでした。もう一度お試しください。"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "録音をキャンセル"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "何を依頼しますか？"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "音声入力を終了"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "タスクを音声入力"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "タスクを送信"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "端末の音声機能を準備中…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "API キーを使わずに、この端末で音声機能を準備します。"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "端末の音声機能を準備"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "ピン留めした会話"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "新しい返信"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "続きから再開"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "リマインダーの時間です"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "あなたの回答が必要です"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "停止済み"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "新しい返信"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "未開始"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "タスク"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "チャットに戻る"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "進む"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Mico を非表示"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Mico を表示"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "タスクを検索"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "タスクを検索…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "この画面のすべての Mico に依頼したタスクの会話です。アーカイブするまでここに残ります。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Mico を変更する前に添付ファイルを削除してください。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "アップロード中…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "タスクを使うにはサーバーの更新が必要です。下書きはこのブラウザーに保存されます。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "タスクを読み込めませんでした"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "タスクを読み込み中…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "表示を減らす"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "アーカイブ済みのタスクをすべて表示"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "このブラウザーではメッセージの受領確認を保存できません。ストレージが利用可能になったら、もう一度お試しください。"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "タスクの会話"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "タスクに戻る"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "タスクを停止"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "タスクを復元"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "タスクをアーカイブ"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "会話を拡大"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "会話を開く"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "タスクを閉じる"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "以前のメッセージを読み込む"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "このメッセージは確認待ちです。"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "同じメッセージを確認"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "会話のピン留めを解除"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "会話をピン留め"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "リマインダーを設定"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "再開する時間です"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "リマインダーを設定しました"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "リマインダーを解除"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "現在より後の日時を選択してください。"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "いつお知らせしますか？"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "10 分後"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "1 時間後"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "明日の午前 9 時"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "または日時を選択"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "リマインダーを保存"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "この会話と一緒に保存されます。端末での通知には通知設定が適用されます。"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "リポジトリと変更の追跡"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "プロジェクトと課題の追跡"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "アプリのエラー診断"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "リポジトリ、課題、パイプライン"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira と Confluence のプロジェクトとドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "タスク、リスト、リマインダー"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "ボード、カード、プロジェクト"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "タスクとプロジェクトの進捗管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Web プロジェクトとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Web サービス、ドメイン、ストレージ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "プロジェクト、データ、バックエンドサービス"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "プロジェクトと Postgres データベース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "データベースとプロジェクト管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Web サイトとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "プロジェクト、サービス、デプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "アプリのサービスとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "プロジェクト、課題、タスク"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "デザインとコンテンツ素材"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "デザインファイルとプロトタイプ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "インターフェースデザイン"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "データベース、テーブル、レコード"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "プロダクト分析とイベント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "スプレッドシートとデータ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "検索結果"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail のメールとスレッド"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "カレンダー、予定、空き時間"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive のファイルとドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google ドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "会話とワークスペース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "ページとナレッジベース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft のメールとカレンダー"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X のコンテンツとアカウント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "連絡先と営業プロセス"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "コミュニティと会話"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "チャットとグループ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp のチャット"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Web コンテンツの抽出"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "ツールと接続のカタログ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "自分の Composio アカウントで使える 1,000 超のアプリ"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico の返信を追跡できませんでした。チャットを確認してください。"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "タスクを送信できませんでした。下書きを編集できます。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico が使うツールやサービスを接続しましょう。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "カスタム連携を追加"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace のセクション"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace のメニューを展開"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace のメニューを折りたたむ"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "プログラミング"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "デザイン"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "データと分析"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "ドキュメント"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "仕事効率化"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "その他のアプリ"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico を作成できませんでした"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com で投稿への返信に @mycellios をメンションすると、その投稿があなたの X Mico に送られます。X Mico は読むだけで、あなたに代わって投稿することはありません。"
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "その他のアプリ用に自分の Composio アカウントを接続"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "拡張機能で x.com を許可"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "接続が変更されました。アカウントを確認して、もう一度お試しください。"
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "何に取り組みましょうか？"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "質問やアイデア、やりたいことを教えてください。"
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "前回はメッセージを保存する前にエラーが発生しました。"
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "ワークスペースのナビゲーション"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Checking PC access…"

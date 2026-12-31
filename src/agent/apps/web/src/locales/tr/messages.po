@@ -563,7 +563,7 @@ msgstr ""
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "Eklendi"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -1315,7 +1315,7 @@ msgstr ""
 
 #: src/pages/RoutineEditor.tsx
 msgid "Coming soon"
-msgstr ""
+msgstr "Yakında"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/RoutineEditor.tsx
@@ -3137,7 +3137,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Listening…"
-msgstr ""
+msgstr "Dinliyor…"
 
 #: src/pages/shell/transcript.tsx
 msgid "Load earlier messages"
@@ -5387,7 +5387,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Transcribing…"
-msgstr ""
+msgstr "Yazıya dökülüyor…"
 
 #: src/components/call/CallCard.tsx
 msgid "Transcript"
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "Ulaşılamıyor"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9560,6 +9560,813 @@ msgstr "Yüklü sürümü ve mevcut güncellemeleri kontrol edin."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Sorunları gidermek için son çalıştırmaları inceleyin."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{total} dosyadan {accepted} tanesi eklendi."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (boş dosya)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (1 ile {ARTIFACT_NAME_MAX_LENGTH} karakter arasında bir ad kullanın)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Şu dosyalar atlandı"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "Bu tarayıcı taslağınızı kaydedemedi."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Dosya yüklenemedi. Tekrar deneyin."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "Bu Mico kullanılamıyor."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Hesabınız ve Mico’larınız yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "Ekibiniz oluşturulamadı. Tekrar deneyin."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "Teslimat doğrulanamadı. Mesajı yeniden göndermeden önce sohbeti kontrol edin."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "Tema"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "Arayüz boyutu"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "Gönderme kısayolu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "Yeşil"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Turuncu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "Mavi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "Mor"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "Kırmızı"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "Gri"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "Özel"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "Sunucu ayarları"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "Sunucu rengi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "Kimlik"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "Ayarlarda ara"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "Ayar bulunamadı."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "Bu tercih kaydedilemedi."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "Bağlantı bu cihazda bu adla görünür."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "Her bağlantıyı bir bakışta ayırt edin."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "Bağlantı adları ve renkleri bu cihazda kalır."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "Bağlantıda kaydedilmemiş değişiklikler silinsin mi?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "Düzenlemeye devam et"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "Değişiklikleri sil"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "Sunucu bildirimleri"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "Mesaj önizlemelerini göster"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "Anlık bildirim önizlemelerini göster"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "Bildirim sesi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "Bu cihazda duraklat"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "Tüm cihazlarda duraklat"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "Bildirimleri yönetmek için bu sunucuya bağlanın."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "Geçerli sunucu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "Kayıtlı sunucu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "Bağlantıyı yönet"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "Her sunucunun oturumu, sohbetleri ve izinleri ayrıdır."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "Bağlantıyı değiştirmek sohbetlerinizi taşımaz veya silmez."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "Sunucuyu değiştirmeden önce etkin görevleri bitirin, taslakları kaydedin ve aramaları sonlandırın."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (en fazla {maxCount} ek)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram’da Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target} için dosya yükle"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "Dosya ekle"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (yüklenmedi)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "Bu cihazda kullanılabilir ses yok. Yanıtı sohbette okuyabilirsiniz."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "Cihaz bu yanıtı sesli okuyamadı."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Hesabını oluştur ve {SPORE_WELCOME_REWARD} Spore ile 0,20 kredi kazan."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Verilerini yalnızca Mycellios hizmetini sunmak için kullanırız. Asla satmayız."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "Devam ederek <0>Hizmet Şartları</0>’nı kabul ettiğini ve <1>Gizlilik Politikası</1>’nı okuduğunu onaylarsın."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "Göndermeden önce sohbetteki bahsetmeleri kontrol edin veya kaldırın."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "İsteğin tamamını ekranda inceleyin."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "Dikte durdu. Hazır olduğunuzda tekrar deneyin."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "Göndermeden önce sohbetteki beceriyi kontrol edin veya kaldırın."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "Göndermeden önce bu taslağı sohbette inceleyin."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "Gönderim onaylanmadı"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "Görev gönderildi"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "Yeniden gönder"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "Destek pozisyonu için devam eden işe alım süreçlerini özetle"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "Başvurular inceleniyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "Belge erişimiyle ilgili son makaleleri bul"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "arxiv.org üzerinde aranıyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Northwind Traders ile yapılan görüşmenin notlarını hazırla"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "Notlar hazırlanıyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "Ekibin bir sonraki ofis dışı buluşmasını planla"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "Seçenekler karşılaştırılıyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "Bu makaleyi incele ve bulgularını özetle"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "Makale okunuyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "Son toplantıdaki kişileri düzenle"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "Kişiler düzenleniyor"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "Bunlar örnek görevlerdir. Şu anda çalıştırılmıyorlar."
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "Bekliyor"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "Görevi bir Mico’ya ata"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Mico ara"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Mico ara…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "Yerel ses özelliği hazırlanamadı. Tekrar deneyin."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "Kaydı iptal et"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "Ne yapılmasını istersiniz?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "Dikteyi bitir"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "Görevi dikte et"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "Görevi gönder"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "Yerel ses özelliği hazırlanıyor…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "Ses özelliğini bu cihazda API anahtarı olmadan hazırlayın."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "Yerel ses özelliğini hazırla"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "Sabitlenen konuşmalar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "Yeni yanıtlar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "Devam edilecekler"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "Hatırlatma zamanı"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "Yanıtınız gerekiyor"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "Durduruldu"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "Yeni yanıt"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "Başlamadı"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "Görevler"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "Sohbete dön"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "İleri"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Mico’ları gizle"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Mico’ları göster"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "Görev ara"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "Görev ara…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "Bu görünümdeki tüm Mico’ların görev konuşmaları siz arşivleyene kadar burada kalır."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Mico’yu değiştirmeden önce ekleri kaldırın."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "Yükleniyor…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "Bu sunucu için Görevler güncellemesi gerekiyor. Taslağınız bu tarayıcıda kalır."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "Görevler yüklenemedi"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "Görevler yükleniyor…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "Daha az göster"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "Arşivlenen tüm görevleri göster"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "Bu tarayıcı iletinin alındığına dair onayı kaydedemiyor. Depolama alanı kullanılabilir olduğunda tekrar deneyin."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "Görev konuşması"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "Görevlere dön"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "Görevi durdur"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "Görevi geri yükle"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "Görevi arşivle"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "Konuşmayı genişlet"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "Konuşmayı aç"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "Görevi kapat"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "Önceki iletileri yükle"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "Bu ileti onay bekliyor."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "Aynı iletiyi kontrol et"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "Konuşmanın sabitlemesini kaldır"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "Konuşmayı sabitle"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "Bana hatırlat"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "Devam etme zamanı"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "Hatırlatma ayarlandı"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "Hatırlatmayı kaldır"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "İleri bir tarih ve saat seçin."
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "Ne zaman hatırlatalım?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "10 dakika sonra"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "1 saat sonra"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "Yarın saat 9’da"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "Veya bir tarih ve saat seçin"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "Hatırlatmayı kaydet"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "Bu konuşmayla birlikte kaydedildi. Cihaz uyarıları bildirim ayarlarınıza göre gösterilir."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Kod depoları ve değişiklik takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Projeler ve sorun takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Uygulama hatalarının teşhisi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Kod depoları, sorunlar ve işlem hatları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira ve Confluence projeleri ve belgeleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Görevler, listeler ve hatırlatıcılar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Panolar, kartlar ve projeler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Görevler ve proje takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Web projeleri ve dağıtımları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Web hizmetleri, alan adları ve depolama"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Projeler, veriler ve arka uç hizmetleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Projeler ve Postgres veritabanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Veritabanları ve proje yönetimi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Web siteleri ve dağıtımlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Projeler, hizmetler ve dağıtımlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Uygulama hizmetleri ve dağıtımları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Projeler, sorunlar ve görevler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Tasarımlar ve içerik kaynakları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Tasarım dosyaları ve prototipler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Arayüz tasarımı"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Veritabanları, tablolar ve kayıtlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Ürün analizi ve etkinlikler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "E-tablolar ve veriler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Arama sonuçları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail iletileri ve ileti dizileri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Takvimler, etkinlikler ve uygunluk durumu"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive dosyaları ve belgeleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google dokümanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Sohbetler ve çalışma alanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Sayfalar ve bilgi tabanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft e-postası ve takvimi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X içeriği ve hesabı"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Kişiler ve satış süreçleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Topluluklar ve sohbetler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Sohbetler ve gruplar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp sohbetleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Web içeriği çıkarma"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Araç ve bağlantı kataloğu"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Kendi Composio hesabınızla 1.000'den fazla uygulama"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico'nun yanıtı takip edilemedi. Sohbeti kontrol edin."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "Görev gönderilemedi. Taslağı düzenleyebilirsiniz."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico’larının kullandığı araçları ve hizmetleri bağla."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Özel entegrasyon ekle"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace bölümleri"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace menüsünü genişlet"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace menüsünü daralt"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programlama"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Tasarım"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Veri ve analiz"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "Belgeler"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Üretkenlik"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Diğer uygulamalar"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico oluşturulamadı"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com’da bir gönderiyi X Mico’na iletmek için gönderiye verdiğin yanıtta @mycellios hesabını etiketle. Mico yalnızca okur ve senin adına asla paylaşım yapmaz."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Diğer uygulamalar için kendi Composio hesabını bağla"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "Uzantıda x.com’a izin ver"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "Bağlantı değişti. Hesabı kontrol edip tekrar deneyin."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "Ne üzerinde çalışalım?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "Bir soruyla, bir fikirle veya yapmak istediğiniz bir işle başlayın."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "Son deneme, mesaj kaydedilmeden önce başarısız oldu."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "Çalışma alanında gezinme"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Checking PC access…"

@@ -22,4 +22,40 @@ html, body, #root { height: 100%; margin: 0; background: var(--background); colo
   letter-spacing: -0.025em;
 }
 .app-loading-mark img { display: block; width: 76px; height: 76px; }
+.app-startup-retry {
+  max-width: 26ch;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.app-startup-retry p {
+  margin: 0 0 1rem;
+}
+.app-startup-retry button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--secondary);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-startup-retry button:hover {
+  background: var(--border);
+}
+.app-startup-retry button:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
+.app-startup-retry button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 

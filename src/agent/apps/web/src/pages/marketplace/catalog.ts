@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { X_AGENT_SPAWN_PREFIX } from "../../../../../../contracts/browser-x";
 
 export const CATEGORIES = ["code", "design", "data", "documents", "productivity", "other"] as const;
@@ -63,50 +64,50 @@ export function appCategory(slug: string): Category {
   const key = slug.toLowerCase().replace(/[^a-z0-9]/g, "");
   return Object.hasOwn(APP_GROUPS, key) ? APP_GROUPS[key]! : "other";
 }
-const APP_DESCRIPTIONS: Record<string, string> = {
-  github: "Repositorios y seguimiento de cambios",
-  linear: "Proyectos y seguimiento de incidencias",
-  sentry: "Diagnóstico de errores de aplicaciones",
-  gitlab: "Repositorios, incidencias y pipelines",
-  atlassian: "Proyectos y documentos de Jira y Confluence",
-  todoist: "Tareas, listas y recordatorios",
-  trello: "Tableros, tarjetas y proyectos",
-  clickup: "Tareas y seguimiento de proyectos",
-  vercel: "Proyectos y despliegues web",
-  cloudflare: "Servicios web, dominios y almacenamiento",
-  supabase: "Proyectos, datos y servicios de backend",
-  neon: "Proyectos y bases de datos Postgres",
-  prisma: "Bases de datos y administración de proyectos",
-  netlify: "Sitios web y despliegues",
-  railway: "Proyectos, servicios y despliegues",
-  render: "Servicios y despliegues de aplicaciones",
-  jira: "Proyectos, incidencias y tareas",
-  canva: "Diseños y recursos de contenido",
-  figma: "Archivos de diseño y prototipos",
-  paper: "Diseño de interfaces",
-  airtable: "Bases de datos, tablas y registros",
-  posthog: "Análisis de producto y eventos",
-  googlesheets: "Hojas de cálculo y datos",
-  serpapi: "Resultados de búsquedas",
-  gmail: "Correo y conversaciones de Gmail",
-  googlecalendar: "Calendarios, eventos y disponibilidad",
-  googledrive: "Archivos y documentos de Drive",
-  googledocs: "Documentos de Google",
-  slack: "Conversaciones y espacios de trabajo",
-  notion: "Páginas y bases de conocimiento",
-  outlook: "Correo y calendario de Microsoft",
-  twitter: "Contenido y cuenta de X",
-  hubspot: "Contactos y procesos comerciales",
-  discord: "Comunidades y conversaciones",
-  telegram: "Chats y grupos",
-  whatsapp: "Conversaciones de WhatsApp",
-  firecrawl: "Extracción de contenido web",
-  composio: "Catálogo de herramientas y conexiones",
-  composioconnect: "Más de 1.000 apps con tu propia cuenta de Composio",
+const APP_DESCRIPTIONS: Record<string, () => string> = {
+  github: () => t`Repositories and change tracking`,
+  linear: () => t`Projects and issue tracking`,
+  sentry: () => t`Application error diagnosis`,
+  gitlab: () => t`Repositories, issues, and pipelines`,
+  atlassian: () => t`Projects and documents in Jira and Confluence`,
+  todoist: () => t`Tasks, lists, and reminders`,
+  trello: () => t`Boards, cards, and projects`,
+  clickup: () => t`Tasks and project tracking`,
+  vercel: () => t`Web projects and deployments`,
+  cloudflare: () => t`Web services, domains, and storage`,
+  supabase: () => t`Projects, data, and backend services`,
+  neon: () => t`Projects and Postgres databases`,
+  prisma: () => t`Databases and project management`,
+  netlify: () => t`Websites and deployments`,
+  railway: () => t`Projects, services, and deployments`,
+  render: () => t`Application services and deployments`,
+  jira: () => t`Projects, issues, and tasks`,
+  canva: () => t`Designs and content assets`,
+  figma: () => t`Design files and prototypes`,
+  paper: () => t`Interface design`,
+  airtable: () => t`Databases, tables, and records`,
+  posthog: () => t`Product analytics and events`,
+  googlesheets: () => t`Spreadsheets and data`,
+  serpapi: () => t`Search results`,
+  gmail: () => t`Gmail messages and conversations`,
+  googlecalendar: () => t`Calendars, events, and availability`,
+  googledrive: () => t`Files and documents in Drive`,
+  googledocs: () => t`Google documents`,
+  slack: () => t`Conversations and workspaces`,
+  notion: () => t`Pages and knowledge bases`,
+  outlook: () => t`Microsoft email and calendar`,
+  twitter: () => t`X account and content`,
+  hubspot: () => t`Contacts and sales processes`,
+  discord: () => t`Communities and conversations`,
+  telegram: () => t`Chats and groups`,
+  whatsapp: () => t`WhatsApp conversations`,
+  firecrawl: () => t`Web content extraction`,
+  composio: () => t`Catalog of tools and connections`,
+  composioconnect: () => t`Over 1,000 apps with your own Composio account`,
 };
 export function appDescription(slug: string) {
   const key = slug.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return Object.hasOwn(APP_DESCRIPTIONS, key) ? APP_DESCRIPTIONS[key]! : "";
+  return Object.hasOwn(APP_DESCRIPTIONS, key) ? APP_DESCRIPTIONS[key]!() : "";
 }
 /** Apps people search for by name that Composio Connect reaches once they connect their own Composio account. */
 export const COMPOSIO_APPS = [

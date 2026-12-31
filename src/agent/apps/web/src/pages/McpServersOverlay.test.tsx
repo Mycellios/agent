@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   test: vi.fn(),
   update: vi.fn(),
   share: vi.fn(),
+  remove: vi.fn(),
 }));
 const access = vi.hoisted(() => ({
   all: vi.fn(),
@@ -166,6 +167,33 @@ function server(id: string, status = "unknown") {
     enabled: true,
   } as McpServer;
 }
+
+it("asks again before removing a replaced configuration and sends the reviewed revision", async () => {
+  const original = { ...server("account"), revision: 1 };
+  const replacement = { ...original, revision: 2 };
+  mocks.list.mockReset().mockResolvedValueOnce([original]).mockResolvedValue([replacement]);
+  mocks.remove.mockReset().mockResolvedValue({ ok: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (text: string) =>
+    Array.from(host.querySelectorAll("button")).find((item) => item.textContent?.trim() === text);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() => expect(button("Delete")).toBeTruthy());
+    await act(async () => button("Delete")!.click());
+    expect(button("Confirm delete")).toBeTruthy();
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    await vi.waitFor(() => expect(button("Delete")).toBeTruthy());
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await act(async () => button("Delete")!.click());
+    await act(async () => button("Confirm delete")!.click());
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "account", revision: 2 });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 it("runs embedded MCP actions in the edited space", async () => {
   const endpoint = server("edited-space-server");
@@ -932,6 +960,36 @@ it("blocks malformed, ambiguous, executable and credential-bearing URL pastes wi
     expect(form.button("Add and connect").disabled).toBe(false);
     expect(mocks.create).not.toHaveBeenCalled();
   } finally {
+    await form.close();
+  }
+});
+
+it("keeps this server busy when another OAuth session finishes", async () => {
+  const form = await addForm();
+  const channel = new BroadcastChannel("test");
+  let finish: (() => void) | undefined;
+  vi.mocked(connectMcpOauth).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve("cancelled");
+      }),
+  );
+  try {
+    await form.paste(url);
+    await act(async () => form.button("Add and connect").click());
+    await vi.waitFor(() => expect(form.button("Connecting…")?.disabled).toBe(true));
+    const reads = mocks.list.mock.calls.length;
+    await act(async () => {
+      channel.postMessage({ type: "mcp-oauth-complete", sessionId: "a-different-session" });
+      await vi.waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(reads));
+    });
+    expect(form.button("Connecting…")?.disabled).toBe(true);
+    expect(mocks.test).not.toHaveBeenCalled();
+    await act(async () => finish?.());
+    await vi.waitFor(() => expect(form.button("Connect OAuth")?.disabled).toBe(false));
+  } finally {
+    channel.close();
+    await act(async () => finish?.());
     await form.close();
   }
 });

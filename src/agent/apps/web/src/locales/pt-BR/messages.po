@@ -563,7 +563,7 @@ msgstr ""
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "Adicionado"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -1315,7 +1315,7 @@ msgstr ""
 
 #: src/pages/RoutineEditor.tsx
 msgid "Coming soon"
-msgstr ""
+msgstr "Em breve"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/RoutineEditor.tsx
@@ -3137,7 +3137,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Listening…"
-msgstr ""
+msgstr "Ouvindo…"
 
 #: src/pages/shell/transcript.tsx
 msgid "Load earlier messages"
@@ -5387,7 +5387,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Transcribing…"
-msgstr ""
+msgstr "Transcrevendo…"
 
 #: src/components/call/CallCard.tsx
 msgid "Transcript"
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "Inacessível"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9560,6 +9560,813 @@ msgstr "Confira a versão instalada e as atualizações disponíveis."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Analise as execuções recentes para identificar problemas."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {{accepted} de {total} adicionado.} other {{accepted} de {total} adicionados.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (arquivo vazio)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (use um nome de 1 a {ARTIFACT_NAME_MAX_LENGTH} caracteres)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Estes arquivos foram ignorados"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "Não foi possível salvar o rascunho neste navegador."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Não foi possível enviar o arquivo. Tente de novo."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "Este Mico não está disponível."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Não foi possível carregar sua conta e seus Micos. Verifique a conexão e tente de novo."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "Não foi possível criar a equipe. Tente de novo."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "Não foi possível confirmar a entrega. Confira a conversa antes de reenviar a mensagem."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "Tema"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "Tamanho da interface"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "Atalho para enviar"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "Verde"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Laranja"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "Azul"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "Roxo"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "Vermelho"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "Cinza"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "Personalizado"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "Configurações do servidor"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "Cor do servidor"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "Identidade"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "Pesquisar configurações"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "Nenhuma configuração encontrada."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "Não foi possível salvar esta preferência."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "Como esta conexão aparece neste dispositivo."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "Identifique cada conexão de relance."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "Os nomes e as cores das conexões ficam neste dispositivo."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "Descartar alterações não salvas da conexão?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "Continuar editando"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "Descartar alterações"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "Notificações do servidor"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "Mostrar prévias das mensagens"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "Mostrar prévias das notificações push"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "Som da notificação"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "Pausar neste dispositivo"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "Pausar em todos os dispositivos"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "Conecte-se a este servidor para gerenciar as notificações."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "Servidor atual"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "Servidor salvo"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "Gerenciar conexão"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "Cada servidor mantém seu próprio login, suas conversas e suas permissões."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "Alterar uma conexão não move nem exclui suas conversas."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "Conclua as tarefas em andamento, salve os rascunhos e encerre as chamadas antes de trocar de servidor."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (máx. anexos {maxCount})"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Mycellios no Telegram"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Enviar arquivos para {target}"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "Anexar arquivos"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (não enviado)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "Não há vozes disponíveis neste dispositivo. Você pode ler a resposta no chat."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "O dispositivo não conseguiu ler esta resposta em voz alta."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Crie sua conta e receba {SPORE_WELCOME_REWARD} Spore e 0,20 crédito."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Usamos seus dados apenas para oferecer o Mycellios. Nunca vendemos seus dados."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "Ao continuar, você aceita os <0>Termos de Serviço</0> e confirma que leu a <1>Política de Privacidade</1>."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "Confira as menções no chat ou remova-as antes de enviar."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "Confira a solicitação completa na tela."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "O ditado foi interrompido. Tente de novo quando quiser."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "Confira a habilidade no chat ou remova-a antes de enviar."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "Confira este rascunho no chat antes de enviar."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "Envio não confirmado"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "Tarefa enviada"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "Tentar enviar de novo"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "Resuma os processos seletivos em aberto para a vaga de suporte"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "Analisando candidaturas"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "Encontre artigos recentes sobre recuperação de documentos"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "Pesquisando em arxiv.org"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Prepare as anotações da ligação com a Northwind Traders"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "Preparando anotações"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "Planeje o próximo encontro da equipe fora do escritório"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "Comparando opções"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "Revise este artigo e resuma os resultados"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "Lendo o artigo"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "Organize os contatos da última reunião"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "Organizando contatos"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "Estas tarefas são exemplos e não estão em execução."
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "Aguardando"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "Atribuir tarefa a um Mico"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Buscar Micos"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Buscar Micos…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "Não foi possível configurar a voz neste dispositivo. Tente de novo."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "Cancelar gravação"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "O que você quer que seja feito?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "Encerrar ditado"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "Ditar tarefa"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "Enviar tarefa"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "Configurando a voz neste dispositivo…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "Configure a voz neste dispositivo sem uma chave de API."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "Configurar voz local"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "Conversas fixadas"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "Novas respostas"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "Para continuar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "Está na hora do lembrete"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "Precisa da sua resposta"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "Interrompida"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "Nova resposta"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "Não iniciada"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "Tarefas"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "Voltar ao chat"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "Avançar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Ocultar Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Mostrar Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "Buscar tarefas"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "Buscar tarefas…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "Aqui ficam as conversas sobre tarefas de todos os Micos desta visualização. Elas permanecem aqui até você arquivá-las."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Remova os anexos antes de trocar de Mico."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "Enviando arquivos…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "Este servidor precisa da atualização de Tarefas. Seu rascunho fica salvo neste navegador."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "Não foi possível carregar as tarefas"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "Carregando tarefas…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "Mostrar menos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "Mostrar todas as tarefas arquivadas"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "Este navegador não consegue salvar a confirmação de recebimento da mensagem. Tente de novo quando o armazenamento estiver disponível."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "Conversa da tarefa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "Voltar às tarefas"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "Parar tarefa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "Restaurar tarefa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "Arquivar tarefa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "Expandir conversa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "Abrir conversa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "Fechar tarefa"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "Carregar mensagens anteriores"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "Esta mensagem aguarda confirmação."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "Verificar a mesma mensagem"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "Desafixar conversa"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "Fixar conversa"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "Lembrar-me"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "Hora de continuar"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "Lembrete agendado"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "Dispensar lembrete"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "Escolha uma data e um horário no futuro."
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "Quando você quer receber o lembrete?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "Daqui a 10 minutos"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "Daqui a 1 hora"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "Amanhã às 9h"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "Ou escolha a data e a hora"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "Salvar lembrete"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "Salvo nesta conversa. Os alertas do dispositivo seguem suas configurações de notificação."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Repositórios e acompanhamento de alterações"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Projetos e acompanhamento de tickets"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Diagnóstico de erros em aplicativos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Repositórios, tickets e pipelines"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Projetos e documentos do Jira e do Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Tarefas, listas e lembretes"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Quadros, cartões e projetos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Tarefas e acompanhamento de projetos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Projetos e implantações na web"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Serviços web, domínios e armazenamento"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Projetos, dados e serviços de backend"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Projetos e bancos de dados Postgres"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Bancos de dados e gerenciamento de projetos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Sites e implantações"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Projetos, serviços e implantações"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Serviços e implantações de aplicativos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Projetos, tickets e tarefas"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Designs e recursos para criação de conteúdo"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Arquivos de design e protótipos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Design de interfaces"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Bancos de dados, tabelas e registros"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Análise de produto e eventos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "Planilhas e dados"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Resultados de pesquisa"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "E-mails e conversas do Gmail"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Agendas, eventos e disponibilidade"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Arquivos e documentos do Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Documentos do Google"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Conversas e espaços de trabalho"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Páginas e bases de conhecimento"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "E-mail e calendário da Microsoft"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "Conteúdo e conta do X"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Contatos e processos de vendas"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Comunidades e conversas"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Conversas e grupos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "Conversas do WhatsApp"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Extração de conteúdo da web"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Catálogo de ferramentas e conexões"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Mais de 1.000 apps com sua própria conta do Composio"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Não foi possível acompanhar a resposta do Mico. Confira a conversa."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "Não foi possível enviar a tarefa. Você pode editar o rascunho."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Conecte as ferramentas e os serviços que seus Micos usam."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Adicionar personalizada"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Seções do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Expandir menu do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Recolher menu do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programação"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Design"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Dados e análises"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "Documentos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Produtividade"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Outros apps"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Não foi possível criar o Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "Mencione @mycellios em uma resposta no x.com para enviar a publicação ao seu Mico do X. Ele só lê e nunca publica em seu nome."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Conectar sua própria conta do Composio para usar outros apps"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "Permitir x.com na extensão"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "A conexão mudou. Confira a conta e tente novamente."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "Em que vamos trabalhar?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "Comece com uma pergunta, uma ideia ou algo que você queira fazer."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "A última tentativa falhou antes de salvar uma mensagem."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "Navegação no espaço de trabalho"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Checking PC access…"

@@ -1,14 +1,26 @@
-export function settingsMatch(item: { label: string; keywords?: string }, query: string): boolean {
-  const clean = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase();
+function clean(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .trim();
+}
+
+/** A complete field name such as Spanish “tema” should not also match “sistema”. */
+export function settingsFieldMatch(query: string, labels: string[]) {
+  const term = clean(query);
+  return /^[\p{L}\p{N}]+$/u.test(term) && labels.some((label) => clean(label) === term);
+}
+
+export function settingsMatch(
+  item: { label: string; keywords?: string },
+  query: string,
+  wholeWord = false,
+): boolean {
   const content = clean(`${item.label} ${item.keywords ?? ""}`);
-  return clean(query)
-    .trim()
-    .split(/\s+/)
-    .every((word) => content.includes(word));
+  const term = clean(query);
+  if (wholeWord) return content.split(/[^\p{L}\p{N}]+/u).includes(term);
+  return term.split(/\s+/).every((word) => content.includes(word));
 }
 export const settingsKeywords: Record<string, string> = {
   general:

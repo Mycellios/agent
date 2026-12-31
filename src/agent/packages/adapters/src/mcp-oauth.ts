@@ -1218,11 +1218,6 @@ export class McpOAuthBroker {
       await networkFetch.close().catch(() => undefined);
     }
     if (!(await pending.provider.tokens())) throw new Error("MCP OAuth authorization failed");
-    // Bump the revision so cached runtime sessions rebuild with the fresh tokens.
-    await this.prisma.mcpServer.update({
-      where: { id: pending.serverId },
-      data: { revision: { increment: 1 } },
-    });
   }
 
   private async sweepExpiredPending(): Promise<void> {
@@ -1283,6 +1278,10 @@ export class McpOAuthBroker {
       loaded.material,
       (material, storedRefreshToken) =>
         this.replaceMaterial(server.id, material, context, {
+          // A new sign-in must invalidate cached sessions and old disconnect
+          // confirmations in the same commit as the grant. Discovery and
+          // refresh writes keep the revision of the existing authorization.
+          incrementRevision: options.state !== undefined && storedRefreshToken === undefined,
           expectedEndpoint: endpoint,
           onPersisted: options.onPersisted,
           storedRefreshToken,

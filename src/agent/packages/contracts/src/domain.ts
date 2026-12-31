@@ -1114,6 +1114,8 @@ export const ConnectionSchema = z.object({
   capabilities: z.array(z.string()),
   createdAt: z.string(),
   identity: ConnectionIdentitySchema.nullable().optional(),
+  /** Opaque version of the grant, including reconnects that reuse the local row. */
+  revokeRevision: z.string().length(64).optional(),
   /** The deployment's shared Composio account is retired: this connection must be redone with the person's own. */
   sharedRetired: z.boolean().optional(),
 });

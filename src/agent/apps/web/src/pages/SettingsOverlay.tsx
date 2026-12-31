@@ -81,7 +81,7 @@ import { DesktopCompanionsPanel } from "./settings/DesktopCompanionsPanel";
 import { AppBehaviorPanel } from "./settings/GeneralPreferences";
 import { ApiPlanSettingsPanel, ApiUsageSettingsPanel } from "./settings/MycelliosApiSettings";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
-import { settingsKeywords, settingsMatch } from "./settings/navigation";
+import { settingsFieldMatch, settingsKeywords, settingsMatch } from "./settings/navigation";
 import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { ProfileOverview } from "./settings/ProfileOverview";
 import { useSettingsDescription } from "./settings/section-description";
@@ -446,6 +446,12 @@ export function SettingsOverlay({
     "space-mcp": [t`Server name`, t`Add server`],
     "api-keys": [t`Key name`, t`API base URL`],
   };
+  const wholeWord =
+    Boolean(search.trim()) &&
+    settingsFieldMatch(
+      search,
+      navItems.flatMap((item) => fields[item.id] ?? []),
+    );
   const results = navGroups
     .map((group) => ({
       ...group,
@@ -458,13 +464,14 @@ export function SettingsOverlay({
             ),
           },
           search,
+          wholeWord,
         ),
       ),
     }))
     .filter((group) => group.items.length);
   // When Enter opens the first result, prefer a visible title over an incidental keyword.
   if (search.trim()) {
-    const direct = (item: NavItem) => settingsMatch(item, search);
+    const direct = (item: NavItem) => settingsMatch(item, search, wholeWord);
     for (const group of results) {
       group.items.sort((a, b) => Number(direct(b)) - Number(direct(a)));
     }
@@ -525,12 +532,24 @@ export function SettingsOverlay({
   function renderNavItem(item: NavItem) {
     const Icon = item.icon;
     const active = item.id === section;
+    const hint = search.trim()
+      ? fields[item.id]?.find(
+          (label) => label !== item.label && settingsMatch({ label }, search, wholeWord),
+        )
+      : item.id === "general"
+        ? [t`Language`, t`Send shortcut`].join(" · ")
+        : item.id === "appearance"
+          ? [t`Theme`, t`Interface size`].join(" · ")
+          : undefined;
+    const hintId = `${settingsTitleId}-hint-${item.id}`;
     return (
       <Button
         variant="ghost"
         key={item.id}
         type="button"
         data-testid={`settings-nav-${item.id}`}
+        aria-label={item.label}
+        aria-describedby={hint ? hintId : undefined}
         onKeyDown={navigateResults}
         aria-current={active ? "page" : undefined}
         disabled={panelBusy}
@@ -549,7 +568,19 @@ export function SettingsOverlay({
           strokeWidth={1.6}
         />
         <span className="min-w-0 flex-1 break-words">
-          {search.trim() && settingsMatch(item, search) ? <mark>{item.label}</mark> : item.label}
+          {search.trim() && settingsMatch(item, search, wholeWord) ? (
+            <mark>{item.label}</mark>
+          ) : (
+            item.label
+          )}
+          {hint && (
+            <span
+              id={hintId}
+              className="block text-xs leading-snug font-normal text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              {hint}
+            </span>
+          )}
         </span>
         <ChevronRight
           aria-hidden

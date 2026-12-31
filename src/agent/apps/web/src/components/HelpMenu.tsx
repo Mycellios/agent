@@ -78,7 +78,7 @@ export function HelpMenu({
       text: t`Use the plus button beside your message for attachments and chat tools. Open Voice for a spoken conversation. Voice availability depends on your browser or Desktop app and the configured speech engine.`,
     },
   ];
-  const row = "items-start gap-3 rounded-md px-3 py-2.5 whitespace-normal";
+  const row = "items-start gap-3 rounded-md px-3 py-2.5 whitespace-normal max-md:min-h-11";
   const copy = "min-w-0 flex-1 text-sm leading-5";
   const detail = "mt-0.5 block text-xs leading-4 text-muted-foreground";
   return (
@@ -86,13 +86,13 @@ export function HelpMenu({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
           data-testid="help-menu-trigger"
-          aria-label={t`Help`}
-          className={`app-no-drag ${compact ? "rk-rail-button" : "mx-3 flex min-h-10 w-[calc(100%-24px)] items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"}`}
+          aria-label={compact ? t`Help` : undefined}
+          className={`app-no-drag ${compact ? "rk-rail-button" : "mx-3 flex min-h-11 w-[calc(100%-1.5rem)] items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"}`}
         >
           <CircleHelp size={compact ? 19 : 17} strokeWidth={1.6} />
           {!compact ? (
             <>
-              <span className="flex-1 text-start">{t`Help and resources`}</span>
+              <span className="min-w-0 flex-1 text-start wrap-anywhere">{t`Help and resources`}</span>
               <ChevronDown size={14} />
             </>
           ) : null}
@@ -101,7 +101,7 @@ export function HelpMenu({
           data-testid="help-menu"
           side={compact ? "right" : "top"}
           align="end"
-          className="app-no-drag max-h-[min(var(--available-height),calc(100dvh-24px))] w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl p-1.5"
+          className="app-no-drag max-h-[min(var(--available-height),calc(100dvh-24px))] w-[320px] min-w-0 max-w-[min(var(--available-width),calc(100dvw-24px))] overflow-y-auto wrap-anywhere rounded-xl p-1.5"
         >
           <div className="px-3 py-2 text-sm font-semibold text-foreground">{t`Help and resources`}</div>
           <DropdownMenuGroup>
@@ -159,7 +159,7 @@ export function HelpMenu({
               className={row}
               render={
                 <a
-                  href={productBrand.communityDiscordUrl}
+                  href={productBrand.communityTelegramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 />
@@ -167,7 +167,7 @@ export function HelpMenu({
             >
               <MessagesSquare className="mt-0.5 size-4 shrink-0" />
               <span className={copy}>
-                {t`Open Discord`}
+                {t`Mycellios on Telegram`}
                 <span className={detail}>{t`Opens in a new tab`}</span>
               </span>
               <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />

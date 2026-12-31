@@ -15,9 +15,7 @@ import { releaseDroppedFile } from "./file-drop";
 import type { PickedAttachment, PickSkip } from "./pick-attachments-filter.js";
 import {
   attachmentCountSkipReason,
-  attachmentSizeSkipReason,
   attachmentSkipReason,
-  filterPickedAttachments,
   pickedAttachment,
 } from "./pick-attachments-filter.js";
 
@@ -90,124 +88,111 @@ async function readUriAsBase64(
     return { contentBase64: "", size: knownSize };
   }
   const contentBase64 = await file.base64();
-  const size = knownSize ?? Math.floor((contentBase64.length * 3) / 4);
+  const padding = contentBase64.endsWith("==") ? 2 : contentBase64.endsWith("=") ? 1 : 0;
+  const decoded = Math.floor((contentBase64.length * 3) / 4) - padding;
+  const size = contentBase64 ? Math.max(knownSize ?? 0, decoded) : 0;
   return { contentBase64, size };
+}
+
+type Selection = { attachments: PickedAttachment[]; skipped: PickSkip[] };
+type Source = { uri?: string; name: string; mimeType: string | null; size?: number };
+
+/** Read one file at a time. Failed reads do not consume a slot or reject the rest of a batch. */
+async function addFile(
+  batch: Selection,
+  source: Source,
+  existingCount: number,
+  maxBytes: number,
+  preview?: "image" | "drop",
+) {
+  const { name, mimeType, uri } = source;
+  const index = existingCount + batch.attachments.length;
+  const reason = attachmentSkipReason(source, existingCount, batch.attachments.length, maxBytes);
+  if (reason) {
+    batch.skipped.push({ name, reason });
+    return;
+  }
+  const read = uri ? await readUriAsBase64(uri, maxBytes).catch(() => null) : null;
+  if (!read) {
+    batch.skipped.push({ name, reason: "read failed" });
+    return;
+  }
+  const file = { name, mimeType, ...read };
+  const actual = attachmentSkipReason(file, existingCount, batch.attachments.length, maxBytes);
+  if (actual) {
+    batch.skipped.push({ name, reason: actual });
+    return;
+  }
+  let previewUri: string | undefined;
+  if (preview === "image") previewUri = uri;
+  if (preview === "drop" && mimeType?.startsWith("image/")) {
+    previewUri = `data:${mimeType};base64,${read.contentBase64}`;
+  }
+  batch.attachments.push(pickedAttachment({ ...file, previewUri }, index));
+}
+
+async function readPhotos(
+  assets: ImagePicker.ImagePickerAsset[],
+  existingCount: number,
+  maxBytes: number,
+): Promise<Selection> {
+  const batch: Selection = { attachments: [], skipped: [] };
+  for (const asset of assets) {
+    const name = asset.fileName ?? `photo-${asset.assetId ?? Date.now()}.jpg`;
+    if (existingCount + batch.attachments.length >= ATTACHMENT_MAX_COUNT) {
+      batch.skipped.push({ name, reason: attachmentCountSkipReason() });
+      continue;
+    }
+    const image = await prepareImage(asset.uri, name, asset.mimeType, asset.width, asset.height);
+    await addFile(batch, image, existingCount, maxBytes, "image");
+  }
+  return batch;
 }
 
 export async function pickFromLibrary(
   existingCount = 0,
   maxBytes = ATTACHMENT_MAX_BYTES,
-): Promise<{
-  attachments: PickedAttachment[];
-  skipped: PickSkip[];
-}> {
+): Promise<Selection> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsMultipleSelection: true,
     quality: 1,
   });
-  if (result.canceled) return { attachments: [], skipped: [] };
-  const attachments: PickedAttachment[] = [];
-  const skipped: PickSkip[] = [];
-  for (const asset of result.assets) {
-    const originalName = asset.fileName ?? `photo-${asset.assetId ?? Date.now()}.jpg`;
-    // Once full, let the filter report the skip without processing the file.
-    let candidate: Parameters<typeof filterPickedAttachments>[1][number] = {
-      name: originalName,
-      mimeType: inferAttachmentMimeType(originalName, asset.mimeType ?? undefined),
-      size: 0,
-      contentBase64: "",
-      previewUri: asset.uri,
-    };
-    if (existingCount + attachments.length < ATTACHMENT_MAX_COUNT) {
-      const prepared = await prepareImage(
-        asset.uri,
-        originalName,
-        asset.mimeType,
-        asset.width,
-        asset.height,
-      );
-      const { contentBase64, size } = await readUriAsBase64(prepared.uri, maxBytes);
-      candidate = {
-        name: prepared.name,
-        mimeType: prepared.mimeType,
-        size,
-        contentBase64,
-        previewUri: prepared.uri,
-      };
-    }
-    const filtered = filterPickedAttachments(
-      existingCount + attachments.length,
-      [candidate],
-      maxBytes,
-    );
-    attachments.push(...filtered.attachments);
-    skipped.push(...filtered.skipped);
-  }
-  return { attachments, skipped };
+  return readPhotos(result.assets ?? [], existingCount, maxBytes);
 }
 
 export async function takePhoto(
   existingCount = 0,
   maxBytes = ATTACHMENT_MAX_BYTES,
-): Promise<{
-  attachments: PickedAttachment[];
-  skipped: PickSkip[];
-}> {
+): Promise<Selection> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) {
     return { attachments: [], skipped: [{ name: "camera", reason: "permission denied" }] };
   }
   const result = await ImagePicker.launchCameraAsync({ quality: 1 });
-  if (result.canceled) return { attachments: [], skipped: [] };
-  const asset = result.assets[0];
-  if (!asset) return { attachments: [], skipped: [] };
-  const originalName = asset.fileName ?? `photo-${Date.now()}.jpg`;
-  const prepared = await prepareImage(
-    asset.uri,
-    originalName,
-    asset.mimeType,
-    asset.width,
-    asset.height,
-  );
-  const { contentBase64, size } = await readUriAsBase64(prepared.uri, maxBytes);
-  return filterPickedAttachments(
-    existingCount,
-    [
-      {
-        name: prepared.name,
-        mimeType: prepared.mimeType,
-        size,
-        contentBase64,
-        previewUri: prepared.uri,
-      },
-    ],
-    maxBytes,
-  );
+  return readPhotos(result.assets ?? [], existingCount, maxBytes);
 }
 
 export async function pickDocuments(
   existingCount = 0,
   maxBytes = ATTACHMENT_MAX_BYTES,
-): Promise<{
-  attachments: PickedAttachment[];
-  skipped: PickSkip[];
-}> {
+): Promise<Selection> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
     copyToCacheDirectory: true,
   });
-  if (result.canceled) return { attachments: [], skipped: [] };
-  const assets = result.assets ?? [];
-  const candidates = await Promise.all(
-    assets.map(async (asset) => {
-      const name = asset.name ?? "file";
-      const mimeType = inferAttachmentMimeType(name, asset.mimeType ?? undefined);
-      const { contentBase64, size } = await readUriAsBase64(asset.uri, maxBytes);
-      return { name, mimeType, size, contentBase64 };
-    }),
-  );
-  return filterPickedAttachments(existingCount, candidates, maxBytes);
+  const batch: Selection = { attachments: [], skipped: [] };
+  for (const asset of result.assets ?? []) {
+    const name = asset.name ?? "file";
+    const mimeType = inferAttachmentMimeType(name, asset.mimeType ?? undefined);
+    await addFile(
+      batch,
+      { name, mimeType, uri: asset.uri, size: asset.size },
+      existingCount,
+      maxBytes,
+    );
+  }
+  return batch;
 }
 
 export async function readDroppedFiles(
@@ -215,54 +200,22 @@ export async function readDroppedFiles(
   existingCount = 0,
   maxBytes = ATTACHMENT_MAX_BYTES,
   notCopied: readonly string[] = [],
-): Promise<{
-  attachments: PickedAttachment[];
-  skipped: PickSkip[];
-}> {
-  const skipped: PickSkip[] = notCopied.map((name) => ({
-    name,
-    reason: attachmentCountSkipReason(),
-  }));
-  const attachments: PickedAttachment[] = [];
+): Promise<Selection> {
+  const batch: Selection = {
+    attachments: [],
+    skipped: notCopied.map((name) => ({ name, reason: attachmentCountSkipReason() })),
+  };
   try {
     for (const file of files) {
       const mimeType = inferAttachmentMimeType(file.name, file.mimeType || undefined);
-      const reason = attachmentSkipReason(
-        { name: file.name, size: file.size ?? 0, mimeType },
-        existingCount,
-        attachments.length,
-        maxBytes,
-      );
-      if (reason) {
-        skipped.push({ name: file.name, reason });
-        continue;
-      }
-      if (!file.uri) continue;
-      const read = await readUriAsBase64(file.uri, maxBytes).catch(() => null);
-      if (!read) {
-        // A copy that vanished or cannot be read costs that file only.
-        skipped.push({ name: file.name, reason: "permission denied" });
-        continue;
-      }
-      const { contentBase64, size } = read;
-      if (size > maxBytes) {
-        skipped.push({ name: file.name, reason: attachmentSizeSkipReason(maxBytes) });
-        continue;
-      }
-      const previewUri = mimeType?.startsWith("image/")
-        ? `data:${mimeType};base64,${contentBase64}`
-        : undefined;
-      attachments.push(
-        pickedAttachment(
-          { name: file.name, mimeType, size, contentBase64, previewUri },
-          existingCount + attachments.length,
-        ),
-      );
+      // Some sharing providers cannot give a size until the copy has been read.
+      const source = { ...file, mimeType, size: file.size || undefined };
+      await addFile(batch, source, existingCount, maxBytes, "drop");
     }
   } finally {
     await Promise.allSettled(
       files.flatMap((file) => (file.uri ? [releaseDroppedFile(file.uri)] : [])),
     );
   }
-  return { attachments, skipped };
+  return batch;
 }

@@ -39,6 +39,7 @@ it("keeps Hifa Store visible but disabled, including direct Store links, without
  await act(async()=>store.click());expect(onTab).not.toHaveBeenCalled();
  expect(host.querySelector("h1")?.textContent).toBe("Hifa Store");
  expect(host.querySelector(".rk-market-coming-soon-status")?.textContent).toBe("Coming soon");
+ expect(Array.from(host.querySelectorAll(".rk-market-coming-soon p"), (line) => line.textContent)).toEqual(["Coming soon"]);
  expect(HostedWebs).not.toHaveBeenCalled();expect(host.querySelector("textarea")).toBeNull();
 });
 it("keeps the other Marketplace sections available while the Store is paused",async()=>{

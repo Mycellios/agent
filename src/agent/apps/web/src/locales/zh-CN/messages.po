@@ -563,7 +563,7 @@ msgstr "添加触发器"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "已添加"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -3137,7 +3137,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Listening…"
-msgstr ""
+msgstr "正在聆听…"
 
 #: src/pages/shell/transcript.tsx
 msgid "Load earlier messages"
@@ -5387,7 +5387,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Transcribing…"
-msgstr ""
+msgstr "正在转写…"
 
 #: src/components/call/CallCard.tsx
 msgid "Transcript"
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "无法连接"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9758,6 +9758,813 @@ msgstr "查看已安装的版本和可用更新。"
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "查看最近的运行记录以排查问题。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "已添加 {accepted} 个，共 {total} 个。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0}（空文件）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0}（名称需包含 1 到 {ARTIFACT_NAME_MAX_LENGTH} 个字符）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "已跳过以下文件"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "此浏览器未能保存草稿。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "未能上传文件。请重试。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "此 Mico 暂不可用。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "未能加载你的账号和 Mico。请检查网络连接后重试。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "未能创建团队。请重试。"
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "未能确认消息是否送达。请先查看对话，再决定是否重新发送。"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "主题"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "界面大小"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "发送快捷键"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "绿色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "橙色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "蓝色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "紫色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "红色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "灰色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "自定义"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "服务器设置"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "服务器颜色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "标识"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "搜索设置"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "未找到设置。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "无法保存此偏好设置。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "此连接在当前设备上的显示名称。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "一眼区分各个连接。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "连接名称和颜色仅保存在此设备上。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "放弃尚未保存的连接更改吗？"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "继续编辑"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "放弃更改"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "服务器通知"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "显示消息预览"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "显示推送预览"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "通知声音"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "在此设备上暂停"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "在所有设备上暂停"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "请连接此服务器以管理通知。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "当前服务器"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "已保存的服务器"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "管理连接"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "每台服务器分别管理登录状态、对话和权限。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "更改连接不会移动或删除你的对话。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "更换服务器之前，请完成正在进行的任务、保存草稿并结束通话。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0}（最多 {maxCount} 个附件）"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram 上的 Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "为 {target} 上传文件"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "添加附件"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0}（未上传）"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "此设备上没有可用的语音。你仍可在聊天中阅读回复。"
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "设备无法朗读此回复。"
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "创建账户即可获得 {SPORE_WELCOME_REWARD} Spore 和 0.20 点数。"
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "你的数据仅用于提供 Mycellios 服务。我们绝不会出售你的数据。"
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "继续即表示你接受<0>服务条款</0>并确认已阅读<1>隐私政策</1>。"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "请在聊天中检查提及的对象，或在发送前移除这些提及。"
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "请在屏幕上查看完整请求。"
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "听写已中断。准备好后请重试。"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "请在聊天中检查技能，或在发送前将其移除。"
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "发送前请在聊天中检查此草稿。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "发送未确认"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "任务已发送"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "重试发送"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "汇总客服岗位正在进行的招聘流程"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "正在审核申请"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "查找近期有关文档检索的论文"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "正在搜索 arxiv.org"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "整理与 Northwind Traders 的通话记录"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "正在整理笔记"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "筹划下一次团队外出活动"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "正在比较方案"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "阅读这篇论文并概括研究结果"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "正在阅读论文"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "整理上次会议的联系人"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "正在整理联系人"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "以下是示例任务，均未实际运行。"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "等待中"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "将任务分配给 Mico"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "搜索 Mico"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "搜索 Mico…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "无法准备本地语音功能。请重试。"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "取消录音"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "你想让 Mico 做什么？"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "结束听写"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "口述任务"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "发送任务"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "正在准备本地语音功能…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "无需 API 密钥即可在此设备上设置语音功能。"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "准备本地语音功能"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "置顶的对话"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "新回复"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "待继续"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "提醒时间已到"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "需要你回复"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "已停止"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "新回复"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "尚未开始"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "任务"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "返回聊天"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "前进"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "隐藏 Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "显示 Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "搜索任务"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "搜索任务…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "这里汇集了当前视图中所有 Mico 的任务对话。对话会一直保留，直到你将其归档。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "请先移除附件，再更换 Mico。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "正在上传…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "此服务器需要更新才能使用任务功能。草稿会保留在此浏览器中。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "无法加载任务"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "正在加载任务…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "收起"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "显示所有已归档的任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "此浏览器无法保存消息回执。请在存储空间可用后重试。"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "任务对话"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "返回任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "停止任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "恢复任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "归档任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "展开对话"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "打开对话"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "关闭任务"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "加载之前的消息"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "这条消息正在等待确认。"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "核对同一条消息"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "取消置顶对话"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "置顶对话"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "提醒我"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "该继续了"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "已设置提醒"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "关闭提醒"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "请选择未来的日期和时间。"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "你希望何时收到提醒？"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "10 分钟后"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "1 小时后"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "明天上午 9 点"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "或选择日期和时间"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "保存提醒"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "提醒已随此对话保存。设备会按照你的通知设置发出提醒。"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "代码仓库与变更跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "项目与问题跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "应用错误诊断"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "代码仓库、问题与流水线"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira 和 Confluence 中的项目与文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "任务、列表与提醒"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "看板、卡片与项目"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "任务与项目进度跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "网站项目与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "网络服务、域名与存储"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "项目、数据与后端服务"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "项目与 Postgres 数据库"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "数据库与项目管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "网站与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "项目、服务与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "应用服务与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "项目、问题与任务"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "设计作品与内容素材"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "设计文件与原型"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "界面设计"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "数据库、表与记录"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "产品分析与事件"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "电子表格与数据"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "搜索结果"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail 邮件与会话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "日历、活动与空闲时间"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive 中的文件与文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google 文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "对话与工作区"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "页面与知识库"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft 邮箱与日历"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X 内容与账号"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "联系人与销售流程"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "社区与对话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "聊天与群组"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp 对话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "网页内容提取"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "工具与连接目录"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "使用自己的 Composio 账号可访问 1,000 多款应用"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "无法跟踪 Mico 的回复。请查看聊天记录。"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "无法发送任务。你可以编辑草稿。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "连接你的 Mico 使用的工具和服务。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "添加自定义集成"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace 分区"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "展开 Marketplace 菜单"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "收起 Marketplace 菜单"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "编程"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "设计"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "数据与分析"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "文档"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "效率工具"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "其他应用"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "无法创建 Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "在 x.com 的帖子下回复时提及 @mycellios，即可将该帖发送给你的 X Mico。它只会阅读，绝不会代你发帖。"
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "为其他应用连接你自己的 Composio 账号"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "在扩展程序中允许 x.com"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "连接已更改。请检查账号后重试。"
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "我们来做点什么？"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "可以从一个问题、一个想法或一项待办任务开始。"
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "上次执行在保存消息前失败了。"
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "工作区导航"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Checking PC access…"

@@ -453,6 +453,13 @@ export const JA_MESSAGES: Record<string, string> = {
   "Sending…": "送信中…",
   "Show {label}": "{label}を表示",
   "Skill {name}": "スキル{name}",
+  "{name} (could not read this file)": "{name}（ファイルを読み込めませんでした）",
+  "{name} (empty file)": "{name}（空のファイル）",
+  "{name} (use a name of 1 to {limit} characters)": "{name}（名前は1～{limit}文字にしてください）",
+  "Could not open the file picker. Try again.":
+    "ファイルを選択できませんでした。もう一度お試しください。",
+  "Added {accepted} of {total}. Skipped {items}":
+    "{total}件中{accepted}件を追加しました。{items}をスキップしました",
   "Skipped {items}": "{items}をスキップしました",
   "Speak message": "メッセージを読み上げ",
   Play: "再生",

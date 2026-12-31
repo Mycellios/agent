@@ -1,7 +1,7 @@
-import { attachmentMaxBytes } from "@mycellios/contracts";
+import { ATTACHMENT_MAX_COUNT, attachmentMaxBytes } from "@mycellios/contracts";
 import { inferAttachmentMimeType } from "@mycellios/core";
 import { describe, expect, it } from "vitest";
-import { filterPickedAttachments } from "./pick-attachments-filter.js";
+import { filterPickedAttachments, settlePickedAttachments } from "./pick-attachments-filter.js";
 
 describe("filterPickedAttachments", () => {
   it("accepts picked MP3 audio but retains the 10 MiB cap", () => {
@@ -77,6 +77,22 @@ describe("filterPickedAttachments", () => {
       mimeType: "application/zip",
     });
     expect(result.skipped.map((item) => item.name)).toEqual(["payload.exe", "big.zip"]);
+  });
+
+  it("rechecks space in a draft and avoids duplicate IDs across overlapping selections", () => {
+    const item = { name: "same.txt", mimeType: "text/plain", size: 1, contentBase64: "YQ==" };
+    const first = filterPickedAttachments(0, [item]);
+    const second = filterPickedAttachments(0, [item, { ...item, name: "later.txt" }]);
+    let next = 0;
+    const id = () => String(++next);
+    const oldCount = ATTACHMENT_MAX_COUNT - 2;
+    const a = settlePickedAttachments(first, oldCount, id);
+    const b = settlePickedAttachments(second, oldCount + a.attachments.length, id);
+    expect(a.attachments[0]?.id).not.toEqual(b.attachments[0]?.id);
+    expect(b.attachments.map((file) => file.name)).toEqual(["same.txt"]);
+    expect(b.skipped).toEqual([
+      { name: "later.txt", reason: `max ${ATTACHMENT_MAX_COUNT} attachments` },
+    ]);
   });
 
   it("assigns distinct ids to duplicate files", () => {

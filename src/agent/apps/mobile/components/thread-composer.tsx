@@ -76,11 +76,22 @@ export function ThreadComposer({
   const colorScheme = useResolvedAppearance();
   const { t } = useI18n();
   const inputRef = useRef<TextInput>(null);
+  const stopping = useRef(false);
   const [draft, setDraft] = useState("");
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [selectedMentions, setSelectedMentions] = useState<ComposerMention[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<AgentSkillCatalogEntry | null>(null);
+  async function stopOnce() {
+    if (stopping.current || sending) return;
+    stopping.current = true;
+    try {
+      await stop();
+    } finally {
+      stopping.current = false;
+    }
+  }
+
   useImperativeHandle(ref, () => ({
     snapshot: () => ({
       promptText: serializeComposerPrompt(draft, selectedSkill, selectedMentions),
@@ -542,7 +553,7 @@ export function ThreadComposer({
           <Pressable
             accessibilityLabel={t("Stop")}
             disabled={sending}
-            onPress={() => void stop()}
+            onPress={() => void stopOnce()}
             style={{ width: 44, height: 44, opacity: sending ? 0.5 : 1 }}
           >
             <GlassSurface

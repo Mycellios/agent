@@ -252,6 +252,8 @@
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
+  Bind Dashboard chat to the Space resolved by the shell. The personal Space
+  does not require an explicit selection. Keep that case in the dashboard fixture.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header
@@ -648,7 +650,10 @@
   image, or code, indented code included) left unanswered
   2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
   Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
-  open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
+  open. A manual check started with a client nonce keeps its request digest after the admission instant
+  and before `:manual`. Both reads look up that check first, scoped to the owner, Space, Mico and routine,
+  even after the overlap window. Cancelled checks are excluded. Verify `open-loops.postgres.test.ts`.
+  Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
   and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
   it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
   away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
@@ -880,6 +885,11 @@
   The packaged renderer's scheme handler is suspended while a main window is
   outside its origin/basePath (`renderer-interception.ts`): proxied sign-in pages
   fail Cloudflare Turnstile with 600010. Never proxy /oauth/consent or OAuth pages.
+- If the entry module stalls, only the original web startup screen may offer
+  manual reload after 15 seconds. Keep callbacks, native hosts and mounted
+  forms out of this recovery path. Check startup-reload and auth-lifecycle.
+  Keep the external bootstrap ahead of the production chunks. Verify Zod
+  starts without probing eval under the web CSP, including on a cold load.
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside
@@ -1115,7 +1125,15 @@
 
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by
-  text. Preserve existing draft/attachment recovery and nonce reuse on retries.
+  text. Keep per-file selection feedback and pending files scoped to the draft.
+  Preserve the submission and file nonces for an unchanged retry across views,
+  even while the next draft is edited. Keep mentions and skills with the draft,
+  verify their current identities and block delivery from a view that cannot
+  resolve them. Keep the routine attempt key with an unchanged scoped draft
+  across reloads. Confirming a routine cannot acknowledge a group message.
+  Keep pending task uploads scoped across workspace remounts.
+  Keep browser files in memory only and clear them when the account or Space changes.
+  Check upload-limit, composer-send-failure and the task and mobile picker tests.
   Send receipt message IDs are independent of event cursors; do not alter transcript
   ordering or use a colliding sequence number to infer acknowledgement.
   Coalesce only progress presentation to animation frames; reduce all events in
@@ -1158,7 +1176,10 @@
   Use the explicit MCP client scope in the browser request even if a 401 or
   resource metadata advertises a broader or partial list. Let the issuer
   validate that selection. Keep provider-specific refresh handling and owner
-  consent. Check the configured permissions cases in mcp-oauth.test.ts.
+  consent. Match a browser callback to the initiating session before assigning
+  its server. Keep each MCP popup in the original Desktop session, including
+  the per-attempt UUID v4 name. Check simultaneous cards in message-cards,
+  mcp-connect, window-open and the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
@@ -1582,10 +1603,11 @@
   Starting a topic from a Mico’s menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
-  draft's stored request key (a retry reuses it) and sends through a new immutable
+  draft's stored request key (shared by Dashboard and chat) and sends through a new immutable
   client bound to that thread, which reads it first; the main chat's client never
   carries it. A refused first send removes the empty conversation; an unconfirmed one
-  moves the text to the new conversation's composer. The draft tab becomes that
+  moves the submitted text, selections and files to the new conversation's composer
+  without replacing later edits in the draft tab. The draft tab becomes that
   conversation in place. Nothing is created for a draft that is never sent. The
   draft hides main-chat parts (transcript, Reset context, queue, reply, voice, pins)
   and never marks the main chat read. The first committed user message
@@ -1916,8 +1938,9 @@
   `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
   its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
   has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
-  reuses the sign-in-first `BuiltinConnectBody`, then assigns the Mico and calls
-  `onboarding.appConnected`; the server paints the card only when an enabled Composio server
+  reuses the sign-in-first `BuiltinConnectBody`, then assigns only the verified
+  server ID and revision to the Mico. Check that revision in the approval transaction
+  before calling `onboarding.appConnected`. The server paints the card only when an enabled Composio server
   is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
   Mobile has no key step and points to the web or desktop app. Verify connect-app,
   app-connect, onboarding, ComposioConnectCard, message-cards and mobile app-connect tests.
@@ -1925,7 +1948,13 @@
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not
   mark registration or cancelled authorization as connected, and do not approve
-  a Mico's tool access implicitly from a catalog connection.
+  a Mico's tool access implicitly from a catalog connection. Keep the X setup
+  card mounted after unrelated search results so its pending state survives
+  typing. At larger interface sizes, scroll only the section strip horizontally
+  and keep the active or keyboard-focused section in view. Confirm managed
+  disconnects against the displayed accounts and their current identities.
+  On any account change, discard the decision. Cancelling an unfinished
+  authorization stays direct. Verify PluginsOverlay and ui-appearance.
 
 - Models on the person's PC (specs/local-models/spec.md) are the one exception to cloud-owned
   model requests. The provider `device` carries only a model id: no connection, key, endpoint
@@ -2436,7 +2465,13 @@
   Inbox entries refer to ordinary Mico task threads through taskBotId and the
   mico-task key namespace, never a parallel execution engine. Keep ?task= for
   owned task conversations and ?inbox= for the inbox selection. Archive and sends
-  share the exact thread lock; uncertain sends retain their original nonce. Archive
+  share the exact thread lock; uncertain sends retain their original nonce.
+  Rejoin an in-flight task start on return within the same account and Space.
+  Do not report delivery before a receipt or retry an uncertain start automatically.
+  Recover pending attachment labels from the existing references after reload
+  without persisting file names. Restore refused work to the selected Mico.
+  Check use-task-inbox, TasksWorkspace and composer-send-failure for delayed
+  responses and Undo. Check task actions in i18n-catalog across UI locales. Archive
   lives on threads.archivedAt; task_inbox.archivedAt is only a mirror written for
   rollback and the reminder index. A send from a Mico tab or from Tasks restores an
   archived conversation inside that same transaction, keeping history and read
@@ -2602,7 +2637,12 @@
   person's own last words. Web voice approval requires a plain request, an exact
   playback transcript, completed audio and a 750 ms guard before speech starts.
   Qwen must signal audio_complete and drain the local queue. Use on-screen
-  review for additional card details. A failed WebRTC start continues on the turn-based call.
+  review for additional card details. In turn-based calls, require the player's
+  completion signal and a fresh recording. An idle player can also mean Stop.
+  Never decide from interim Web Speech, even after a pause. Match a reloaded
+  request by message ID, owner and exact content across event cursor changes.
+  A failed WebRTC start can continue on a turn-based call, except after a
+  microphone denial, which always requires a new user action.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
@@ -2629,7 +2669,7 @@
   work or treat hang-up as consent. Bound the permission probe during ringing
   and stop late streams. Check call-pickup, call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  read of saved replies from the accepted run, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
   as success. Exclude progress and subagent drafts when recalling prior turns.
   Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
@@ -2667,15 +2707,20 @@
   chat failure cannot stop the microphone or speak an unrelated reply.
   Groups get the same voice conversation, as the reference app's channels do
   (behavior reference only): it sends to the group target, so the server's
-  deterministic routing picks the members, and tracks every run id the send
-  returned. Each member's reply is read in that member's voice once its own run
-  ends (lib/group-voice.ts); one member failing stops voice only when nobody
+  deterministic routing picks the members. A returned run ID can belong to
+  earlier work. Confirm each member's start against the voice message and
+  nonce before reading their answer. Each member's reply uses their own voice
+  once their run ends (lib/group-voice.ts). A failed member stops voice only when nobody
   answered. The panel shows the member speaking or working, else the lead, and
   dictation is authorized for the lead. "Read new replies aloud" (or a member's
   autoSpeak) reads, once, the first finished answer to the person's newest group
   message, preferring a member that message named; never member-to-member turns,
   and not while a voice conversation is open. Verify group-voice
   and VoiceConversation tests.
+  Manual playback reads only the visible final answer in the author's voice.
+  Disclose a provider before starting, respect local speech selection and keep
+  Stop available through preparation and playback. Check reply-playback, tts,
+  voice and group-chats. Do not interrupt a call or dictation with narration.
   Native speech preparation is explicit and verifies pinned
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
@@ -4130,6 +4175,7 @@
   Keep calls and note recording on their configured transcription paths and
   fence capture by composer scope. Wait for onReady before starting the composer
   timer or enabling Stop. Keep Discard available during microphone setup.
+  A permission denial needs a new user action. Discard incomplete dictation on capture failure.
   Inline dictation appends to the editable
   draft. A voice note attaches playable audio through the existing upload
   path. Both require Send. Inline composer capture continues when the window is
@@ -4754,8 +4800,10 @@
   roster. Preserve Base UI focus/dismissal, RTL and reduced motion. Navigation
   motion never delays cached messages or subscriptions. On coarse mobile pointers,
   focus-input keeps text focus tied to a field/label tap, controls in the same
-  fieldset/form, or keyboard navigation; taps elsewhere dismiss it without clearing
-  drafts or preventing the action. Composer drafts persist in a short batched write
+  fieldset/form, an explicit inline edit or keyboard navigation. Use focusInlineEditor
+  only when the person opens the editor. Opening a chat or search still leaves the
+  keyboard closed. Taps elsewhere dismiss it without clearing drafts or preventing
+  the action. Composer drafts persist in a short batched write
   and flush on hide, send and conversation change. Verify focus-input, composer,
   MicoTaskTabs and mobile-navigation-motion browser cases.
   Desktop, web and mobile follow-up suggestions start on and respect an

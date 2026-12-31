@@ -1,5 +1,32 @@
+import type { McpServer } from "@mycellios/contracts";
 import { expect, test } from "@playwright/test";
 import { activeBotId, captureScreenshot, completeOnboarding, rpc, signup } from "./helpers";
+
+test("only approves the account revision checked before connecting", async ({ page }) => {
+  await signup(page, `mcp-revision-${Date.now()}@mycellios.test`, "password12", "MCP Revision");
+  await completeOnboarding(page);
+  const botId = activeBotId(page);
+  const config = {
+    name: "Revision fixture",
+    slug: "revision-fixture",
+    allMicos: false,
+    transport: "stdio",
+    command: "echo",
+  };
+  const first = await rpc<McpServer>(page, "mcp/servers/create", config);
+  const changed = await rpc<McpServer>(page, "mcp/servers/update", {
+    id: first.id,
+    config: { ...config, name: "Changed fixture" },
+  });
+  expect(changed.revision).toBeGreaterThan(first.revision);
+  const approve = (revision: number) =>
+    rpc(page, "mcp/assignments/approve", { botId, serverId: first.id, revision });
+  const list = () => rpc<{ serverId: string }[]>(page, "mcp/assignments/list", { botId });
+  await expect(approve(first.revision)).rejects.toThrow(/mcp\/assignments\/approve 404/);
+  expect((await list()).some((row) => row.serverId === first.id)).toBe(false);
+  await expect(approve(changed.revision)).resolves.toMatchObject({ botId, serverId: first.id });
+  expect((await list()).filter((row) => row.serverId === first.id)).toHaveLength(1);
+});
 
 test("keeps the approved MCP card state after the thread remounts", async ({ page }, testInfo) => {
   const stamp = Date.now();
