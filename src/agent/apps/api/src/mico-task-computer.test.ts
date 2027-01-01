@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { request as httpsRequest } from "node:https";
+import { Agent, request as httpsRequest } from "node:https";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -163,9 +163,6 @@ async function preFixture() {
       expect(Object.keys(tools)).toEqual(["jarvis_qa_assignment"]);
       expect(prompt).not.toContain("UNTRUSTED");
       const query = { qaRunId: scope.qaRunId, challenge: scope.challenge };
-      await expect(
-        tools.jarvis_qa_assignment({ ...query, qaRunId: randomUUID() }),
-      ).rejects.toThrow();
       await tools.jarvis_qa_assignment(query);
       await tools.jarvis_qa_assignment({ ...query, captureIndex: 0 });
       return {
@@ -277,6 +274,23 @@ it("rejects stale, chargeable or insufficient Boat allowances and a changed quot
   expect(host.run).not.toHaveBeenCalled();
 });
 
+it("revokes the reservation after a read for a different QA run", async () => {
+  const { client, host, scope, message } = await preFixture();
+  const denied = vi.fn();
+  host.run = async ({ tools, signal }) => {
+    await tools.jarvis_qa_assignment({ challenge: scope.challenge, qaRunId: randomUUID() })
+      .catch(() => denied(signal.aborted));
+    throw new Error("No result after denied read");
+  };
+  const request = client();
+  const grant = await (await request("/qa/pre/reservations", scope)).json();
+  const delivery = await (await request("/qa/pre/messages", message(grant.reservationId))).json();
+  await vi.waitFor(() => expect(host.revokeAndStop).toHaveBeenCalledOnce());
+  expect(denied).toHaveBeenCalledWith(true);
+  expect(host.read).not.toHaveBeenCalled();
+  expect((await request(`/qa/pre/deliveries/${delivery.id}`)).status).toBe(403);
+});
+
 it("withholds the private answer without complete evidence or a confirmed stop", async () => {
   for (const mode of ["missingRead", "missingStop", "charged"]) {
     const { client, host, scope, message } = await preFixture();
@@ -360,7 +374,7 @@ it("cancels an active turn and bounds a stalled private revocation without relea
   expect((await request(`/qa/pre/deliveries/${delivery.id}`)).status).toBe(403);
 });
 
-async function nativeFixture() {
+async function nativeFixture(reportCost = true) {
   const { host, limits } = await preFixture();
   const { qaRunId, connection, expiresAt, issuedAt, reviewer } = host.grant;
   const task = {
@@ -419,6 +433,7 @@ async function nativeFixture() {
           inputTokens: 1,
           outputTokens: 1,
           costUsd: 0,
+          ...(reportCost ? { costSource: "provider-reported" as const } : {}),
         };
         yield { type: "done" as const, text: JSON.stringify({ challenge, verdict: "failed" }) };
       },
@@ -527,10 +542,10 @@ it("requires the independent PRE authority and a genuine shared lease before nat
   }
 });
 
-it.each(["confirmed", "still-readable", "unmeasured"])(
+it.each(["confirmed", "still-readable", "unmeasured", "unattributed"])(
   "delivers once over TLS only after confirmed revocation and cost (%s)",
   async (mode) => {
-    const services = await nativeFixture();
+    const services = await nativeFixture(mode !== "unattributed");
     const { reviewer, qaRunId, challenge, expiresAt, tool, permission, connection } =
       services.grant;
     if (mode === "still-readable") services.revoke = async () => ({ connection, revoked: true });
@@ -574,13 +589,15 @@ it.each(["confirmed", "still-readable", "unmeasured"])(
         }),
       );
     const server = listenCentinelaPre(nativePreHost(services), port, ca, await readFile(key));
+    // PRE ends the assignment when its authenticated connection closes.
+    const agent = new Agent({ keepAlive: true, maxSockets: 1, ca });
     function request(path: string, body?: object) {
       return new Promise<Record<string, string>>((resolve, reject) => {
         const req = httpsRequest(
           {
             host: "127.0.0.1",
             port,
-            agent: false,
+            agent,
             ca,
             path: `/agent/api/v1/micos/${reviewer}/qa/pre/${path}`,
             method: body ? "POST" : "GET",
@@ -643,6 +660,7 @@ it.each(["confirmed", "still-readable", "unmeasured"])(
       expect(services.call).toHaveBeenCalledTimes(2);
       expect(network).toHaveBeenCalledTimes(3);
     } finally {
+      agent.destroy();
       network.mockRestore();
       server.close();
     }
