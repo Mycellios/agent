@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./pi-live-cache": "./src/pi-live-cache.ts",
     "./pi-runtime": "./src/pi-runtime.ts",
     "./boat-pre-budget": "./src/boat-pre-budget.ts",
     "./demo-video-tool": "./src/demo-video-tool.ts",
