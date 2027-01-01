@@ -5189,6 +5189,9 @@ provider limits, only jarvis_qa_assignment and confirmed revocation and shutdown
 Do not send private evidence or keys to Boat. Check mico-task-computer.test.ts
 on Linux with util-linux flock. See docs/centinela-pre.md for the host contract.
 Use nativePreHost only with an independent authority and the private Pi runtime.
+For signed ataula-api assignments, offer only qaRunId and challenge. Reject a
+passed verdict unless health, readiness and revision are all true. Preserve the
+original answer. Keep captureIndex for web reviews only.
 Launch the one-read API review only via scripts/centinela-pre-review with the two authenticated Unix streams and systemd credentials documented in docs/centinela-pre.md. Keep it outside the public server.
 
 Keep PRE Boat starts and resumes on @mycellios/adapters/boat-pre-budget.

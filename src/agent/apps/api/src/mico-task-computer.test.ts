@@ -278,7 +278,8 @@ it("revokes the reservation after a read for a different QA run", async () => {
   const { client, host, scope, message } = await preFixture();
   const denied = vi.fn();
   host.run = async ({ tools, signal }) => {
-    await tools.jarvis_qa_assignment({ challenge: scope.challenge, qaRunId: randomUUID() })
+    await tools
+      .jarvis_qa_assignment({ challenge: scope.challenge, qaRunId: randomUUID() })
       .catch(() => denied(signal.aborted));
     throw new Error("No result after denied read");
   };
@@ -374,7 +375,21 @@ it("cancels an active turn and bounds a stalled private revocation without relea
   expect((await request(`/qa/pre/deliveries/${delivery.id}`)).status).toBe(403);
 });
 
-async function nativeFixture(reportCost = true) {
+function apiAnswer(challenge: string, mode: string) {
+  return JSON.stringify({
+    challenge,
+    verdict: mode === "negative" ? "failed" : "passed",
+    themes: mode === "bad-themes" ? "API" : ["API"],
+    controls: {
+      health: mode !== "bad-health",
+      readiness: mode !== "bad-readiness",
+      revision: mode !== "bad-revision" && mode !== "negative",
+    },
+    note: "Synthetic PRE review",
+  });
+}
+
+async function nativeFixture(reportCost = true, mode = "confirmed") {
   const { host, limits } = await preFixture();
   const { qaRunId, connection, expiresAt, issuedAt, reviewer } = host.grant;
   const task = {
@@ -422,6 +437,15 @@ async function nativeFixture(reportCost = true) {
       abort: vi.fn(async () => {}),
       async *run(req) {
         expect(req.tools.map((t) => t.name)).toEqual([grant.tool]);
+        expect(req.tools[0]?.inputSchema).toEqual({
+          type: "object",
+          additionalProperties: false,
+          required: ["qaRunId", "challenge"],
+          properties: {
+            qaRunId: { const: qaRunId, type: "string" },
+            challenge: { const: challenge, type: "string" },
+          },
+        });
         expect(req.history).toEqual([]);
         expect(req.privateContent).toBe(true);
         await req.beforeModelCall?.();
@@ -435,7 +459,7 @@ async function nativeFixture(reportCost = true) {
           costUsd: 0,
           ...(reportCost ? { costSource: "provider-reported" as const } : {}),
         };
-        yield { type: "done" as const, text: JSON.stringify({ challenge, verdict: "failed" }) };
+        yield { type: "done" as const, text: apiAnswer(challenge, mode) };
       },
     },
     limits: async () => limits,
@@ -542,10 +566,21 @@ it("requires the independent PRE authority and a genuine shared lease before nat
   }
 });
 
-it.each(["confirmed", "still-readable", "unmeasured", "unattributed"])(
+const deliveryModes = [
+  "confirmed",
+  "negative",
+  "bad-health",
+  "bad-readiness",
+  "bad-revision",
+  "bad-themes",
+  "still-readable",
+  "unmeasured",
+  "unattributed",
+];
+it.each(deliveryModes)(
   "delivers once over TLS only after confirmed revocation and cost (%s)",
   async (mode) => {
-    const services = await nativeFixture(mode !== "unattributed");
+    const services = await nativeFixture(mode !== "unattributed", mode);
     const { reviewer, qaRunId, challenge, expiresAt, tool, permission, connection } =
       services.grant;
     if (mode === "still-readable") services.revoke = async () => ({ connection, revoked: true });
@@ -641,7 +676,7 @@ it.each(["confirmed", "still-readable", "unmeasured", "unattributed"])(
         text: "trigger",
       });
       const path = `deliveries/${id}`;
-      if (mode !== "confirmed") {
+      if (mode !== "confirmed" && mode !== "negative") {
         await closed;
         await expect(request(path)).rejects.toThrow();
         expect(services.call).toHaveBeenCalledTimes(2);
@@ -651,6 +686,7 @@ it.each(["confirmed", "still-readable", "unmeasured", "unattributed"])(
       await vi.waitFor(async () =>
         expect(await request(path)).toMatchObject({
           status: "completed",
+          answer: apiAnswer(challenge, mode),
           settlement: { revoked: true, charged: 0 },
         }),
       );
