@@ -1,0 +1,6 @@
+#!/bin/sh
+# Launch from the installed Agent root. Preserve the two authenticated sockets.
+# Isolate Pi from inherited credentials, tracing, proxies, sessions and log sinks.
+exec >/dev/null 2>&1
+exec env -i PATH=/usr/bin:/bin CREDENTIALS_DIRECTORY="${CREDENTIALS_DIRECTORY:?}" \
+  /usr/bin/node --import tsx apps/api/src/centinela-pre-review-process.ts
