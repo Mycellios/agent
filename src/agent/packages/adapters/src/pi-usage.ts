@@ -15,14 +15,14 @@ import type {
   ModelCallObserver,
   UsageOperationKind,
 } from "@mycellios/adapter-kit";
-import { Agent } from "undici";
 import { getLogger } from "@mycellios/logging";
-import { antseedCostObserver } from "./antseed-cost.js";
+import { Agent } from "undici";
 import { withStableHistoryCacheMark } from "./anthropic-history-cache.js";
+import { antseedCostObserver } from "./antseed-cost.js";
 import { withChatCompletionsCompatibility } from "./chat-completions-compat.js";
 import { withLeadingCodexInstructions } from "./codex-leading-instructions.js";
 import { isContextOverflow } from "./context-compaction.js";
-import { ContextBudgetError, type ContextBudget } from "./context-selection.js";
+import { type ContextBudget, ContextBudgetError } from "./context-selection.js";
 import { withGoogleToolHistory } from "./google-tool-history.js";
 import { estimateModelContextTokens, prepareModelContextBudget } from "./model-context.js";
 import { openRouterInferenceFetch } from "./openrouter-usage.js";
@@ -474,7 +474,10 @@ export function observedPiStream(
             ...streamOptions,
             async onPayload(payload, requestModel) {
               const wire = (await previousPayload?.(payload, requestModel)) ?? payload;
-              return (withStableHistoryCacheMark(wire) as typeof payload | undefined) ?? (wire === payload ? undefined : wire);
+              return (
+                (withStableHistoryCacheMark(wire) as typeof payload | undefined) ??
+                (wire === payload ? undefined : wire)
+              );
             },
           };
         }
@@ -485,7 +488,10 @@ export function observedPiStream(
             ...streamOptions,
             async onPayload(payload, requestModel) {
               const wire = (await previousPayload?.(payload, requestModel)) ?? payload;
-              return withLeadingCodexInstructions(wire, model.id) ?? (wire === payload ? undefined : wire);
+              return (
+                withLeadingCodexInstructions(wire, model.id) ??
+                (wire === payload ? undefined : wire)
+              );
             },
           };
         }
@@ -496,8 +502,8 @@ export function observedPiStream(
             async onPayload(payload, requestModel) {
               const replacement = await previousPayload?.(payload, requestModel);
               const wire = replacement ?? payload;
-              const body = wire && typeof wire === "object"
-                ? wire as Record<string, unknown> : {};
+              const body =
+                wire && typeof wire === "object" ? (wire as Record<string, unknown>) : {};
               // Allowlisted sizing metadata only: never log messages, headers or keys.
               getLogger().info("model.compaction_request", {
                 runId: attribution.runId,
@@ -508,8 +514,10 @@ export function observedPiStream(
                 reasoningCapable: model.reasoning,
                 thinkingLevel: streamOptions?.reasoning ?? "off",
                 admittedCeiling: effectiveOptions?.maxTokens ?? model.maxTokens,
-                wireCeiling: typeof (body.max_tokens ?? body.max_completion_tokens) === "number"
-                  ? body.max_tokens ?? body.max_completion_tokens : null,
+                wireCeiling:
+                  typeof (body.max_tokens ?? body.max_completion_tokens) === "number"
+                    ? (body.max_tokens ?? body.max_completion_tokens)
+                    : null,
                 estimatedInput: estimateModelContextTokens(preparedContext, hooks?.imageTokens),
               });
               return replacement;

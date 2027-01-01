@@ -1,4 +1,4 @@
 ### Fixed
 
-- Micos that use GPT-6.2 or later through a ChatGPT sign-in reuse their instructions between
-  model calls. Before, every call read them again in full, which used up the plan's limits faster.
+- Micos using GPT-6.2 or later through ChatGPT now put repeated instructions at the start
+  of each cacheable request so the provider can reuse them as the conversation grows.
