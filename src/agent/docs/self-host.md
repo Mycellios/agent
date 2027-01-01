@@ -2195,6 +2195,17 @@ Until a platform's setting is set, the native app on that platform hides passkey
 server. Both files are served through the web origin, so a reverse proxy in front of the web container
 must pass `/.well-known/` through to it.
 
+## Proactive review limits
+
+To change one Mico’s rolling 24-hour budget, set `MYCELLIOS_PROACTIVE_LOOKS_PER_DAY_BY_BOT`
+to a JSON object such as `{"<exact bot ID>":96}` in the server environment. Replace the
+placeholder with the stored bot ID. Apply the same value to every API and worker instance
+and restart them. Check the daily limit in the Mico’s proactivity settings.
+
+Each value must be an integer from 1 to 96. Missing IDs, invalid entries and malformed JSON
+fall back to `MYCELLIOS_PROACTIVE_LOOKS_PER_DAY` (default 24). Remove the entry and restart
+to restore that limit. This setting neither enables reviews nor changes their frequency.
+
 ## Upload size
 
 `MAX_UPLOAD_SIZE_MB` sets the per-file chat attachment and computer file transfer limit
