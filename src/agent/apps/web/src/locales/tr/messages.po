@@ -9662,6 +9662,10 @@ msgstr "Sürekli"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "Sürekli modda Codex saatlerce çalışabilir ve daha fazla kota kullanabilir."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Mesaj göndermek için bir model seçin."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos ve araçlar"

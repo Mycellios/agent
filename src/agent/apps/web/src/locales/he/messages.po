@@ -9661,6 +9661,10 @@ msgstr "מתמשך"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "במצב מתמשך Codex יכול לעבוד במשך שעות ועשוי לנצל יותר מהמכסה."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "כדי לשלוח הודעות, יש לבחור מודל."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "מיקואים וכלים"

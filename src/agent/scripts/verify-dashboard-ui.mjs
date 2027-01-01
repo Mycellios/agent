@@ -307,7 +307,10 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
-  if (process.argv.includes("--chat-only")) {
+  if (process.argv.includes("--board-only")) {
+    const { verifyDashboardBoard } = await import("./verify-dashboard-board.mjs");
+    await verifyDashboardBoard({ browser, base, output, dashboardSnapshot });
+  } else if (process.argv.includes("--chat-only")) {
     const regressions = [];
     for (const width of [1366, 390]) {
       const check = async (label, verify) => {
@@ -320,7 +323,7 @@ try {
       };
       const mobile = width === 390;
       const page = await browser.newPage({
-        viewport: { width, height: 850 }, hasTouch: mobile,
+        viewport: { width, height: 850 }, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
         reducedMotion: mobile ? "reduce" : "no-preference",
       });
       page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
@@ -529,10 +532,61 @@ try {
       await chat.getByText("This Mico is unavailable.").waitFor();
       assert.equal(await input.count(), 0);
       await fold.click();
-      await page.goto(base + "?empty");
-      await page.getByText("Mis objetivos del mes").press("Enter");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(base + "?empty&dark");
+      const field = page.locator('.panel-empty-field[data-settled="true"]');
+      await field.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector(".panel-empty-field");
+        const box = canvas.getBoundingClientRect();
+        const density = Math.min(2, devicePixelRatio);
+        return (
+          canvas.width === Math.round(box.width * density) &&
+          canvas.height === Math.round(box.height * density)
+        );
+      });
+      const art = await page.locator(".panel-empty-art").boundingBox();
+      const artwork = async () => {
+        await field.waitFor();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        return (await page.screenshot({ clip: art, animations: "disabled" })).toString("base64");
+      };
+      const topics = page.locator(".panel-suggestions").getByRole("button");
+      assert.equal(await topics.count(), 4);
+      const previews = new Set([await artwork()]);
+      await page.screenshot({ path: path.join(output, width + "-welcome.png"), animations: "disabled" });
+      for (const topic of await topics.all()) {
+        assert(
+          await topic.evaluate(
+            (el) => el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth + 1,
+          ),
+          "a suggestion must fit its label and have a touch-sized target",
+        );
+        await topic.focus();
+        previews.add(await artwork());
+        assert.equal(await topic.getAttribute("data-lit"), "true");
+      }
+      assert.equal(previews.size, 5, "four distinct previews and the resting scene");
+      assert.equal(await chat.isVisible(), false, "previewing a topic must not open a chat");
+      assert.equal(await page.locator(".panel-empty-pause").isVisible(), false);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.locator('.panel-empty-field[data-settled="false"]').waitFor();
+      await page.getByRole("button", { name: "Pausar animación" }).click();
+      await field.waitFor();
+      const frozen = await artwork();
+      await page.waitForTimeout(300);
+      assert.equal(await artwork(), frozen, "a paused scene must not move");
+      await page.getByRole("button", { name: "Reanudar animación" }).click();
+      await page.locator('.panel-empty-field[data-settled="false"]').waitFor();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const goals = topics.filter({ hasText: "Mis objetivos del mes" });
+      if (mobile) await goals.tap();
+      else await goals.press("Enter");
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
       assert.equal(await page.evaluate(() => window.panelReply), undefined);
+      await input.fill("Prueba de escritura");
+      assert.equal(await input.inputValue(), "Prueba de escritura");
       await page.close();
     }
     assert.deepEqual(errors, []);
@@ -773,8 +827,10 @@ try {
     await snap("report");
     await page.goto(url + "&empty");
     await page.locator(".panel-empty").waitFor();
+    // The scene keeps moving until it is paused or motion is reduced.
+    if (!reduced) await page.getByRole("button", { name: "Pausar animación" }).click();
     await snap("empty");
-    const suggestion = page.getByText("Mis objetivos del mes");
+    const suggestion = page.getByRole("button", { name: "Mis objetivos del mes" });
     await suggestion.focus();
     await suggestion.press("Enter");
     await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
@@ -1033,9 +1089,16 @@ try {
     );
   }
   await page.screenshot({ path: path.join(output, "390-hard-zoom.png") });
-  await page.evaluate(() => (document.body.dataset.listFail = "1"));
-  await page.getByRole("button", { name: "Actualizar", exact: true }).click();
-  await page.getByRole("alert").waitFor();
+  // The header no longer has a manual refresh button. Returning to the tab
+  // refreshes the listing and must keep the last successful chart on failure.
+  assert.equal(await page.getByRole("button", { name: "Actualizar", exact: true }).count(), 0);
+  await page.evaluate(() => {
+    document.body.dataset.listFail = "1";
+    // Query's focus listener is on window. A real visibilitychange bubbles from document.
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+  // Require the focus refresh, not the next 30-second polling cycle.
+  await page.getByRole("alert").waitFor({ timeout: 5000 });
   assert.equal(
     await hard.locator(".panel-stats dd").last().textContent(),
     new Intl.NumberFormat("es", { maximumSignificantDigits: 15 }).format(

@@ -11,7 +11,10 @@ import { dashboardSnapshot } from "./dashboard.js";
 describe("dashboard tool", () => {
   it("keeps chart details on demand and validates every advertised example", () => {
     const tool = builtinAgentTools.find((candidate) => candidate.name === "dashboard")!;
-    expect(tool.inputSchema.properties).toHaveProperty("action.enum", expect.arrayContaining(["help"]));
+    expect(tool.inputSchema.properties).toHaveProperty(
+      "action.enum",
+      expect.arrayContaining(["help"]),
+    );
     expect(DashboardAction.safeParse({ action: "help" }).success).toBe(true);
     expect(DashboardAction.safeParse({ action: "help", publish: true }).success).toBe(false);
     const { examples, chartStyles, liveSources } = dashboardToolHelp();
@@ -232,4 +235,233 @@ it("allows scoped list/read/show and validated full updates only", async () => {
   } finally {
     await pg.close();
   }
+});
+
+it("saves a complete interactive board in one version and escapes the static export", () => {
+  const content = dashboardToolHelp().board.example;
+  content.board.datasets[0]!.rows[0]![0] = "<img src=x>";
+  const entry = DashboardWrite.parse({ key: "sales", title: "Sales", content });
+  const bytes = dashboardSnapshot(entry);
+  expect(readDashboardSnapshot(bytes.toString("base64"))).toEqual(entry);
+  expect(bytes.toString()).toContain("60 / 80");
+  expect(bytes.toString()).toContain("&lt;img src=x&gt;");
+  expect(bytes.toString()).not.toContain("<img src=x>");
+});
+
+it("prints the author's table view and comparisons independently of the viewer's filters", () => {
+  const shared = { dataset: "sales", field: "Amount" };
+  const entry = DashboardWrite.parse({
+    key: "results",
+    title: "Regional review",
+    content: {
+      kind: "markdown",
+      body: "## Next steps\nReview targets.",
+      board: {
+        datasets: [
+          {
+            name: "sales",
+            columns: ["Region", "Amount", "Plan", "Internal"],
+            rows: [
+              ["East", 24, 20, "hidden-a"],
+              ["West", 36, 30, "hidden-b"],
+            ],
+          },
+        ],
+        filters: ["Region"],
+        filterOptions: [{ field: "Region", initial: "East" }],
+        widgets: [
+          {
+            ...shared,
+            kind: "metric",
+            title: "Revenue",
+            compareField: "Plan",
+            changeLabel: "vs <plan>",
+            decimals: 1,
+          },
+          { ...shared, kind: "progress", title: "Pace", targetField: "Plan", labelField: "Region" },
+          {
+            kind: "text",
+            dataset: "sales",
+            title: "Notes",
+            body: "<b>Private & safe</b>",
+            caption: "<summary>",
+          },
+          {
+            kind: "table",
+            dataset: "sales",
+            title: "Highest",
+            columns: ["Amount", "Region"],
+            sortBy: "Amount",
+            descending: true,
+            limit: 1,
+          },
+        ],
+      },
+    },
+  });
+  const snapshot = dashboardSnapshot(entry);
+  const html = snapshot.toString().split("-->")[1]!;
+  expect(html).toContain("60.0");
+  expect(html).toContain("vs &lt;plan&gt; · +10.0 (20%)");
+  expect(html).toContain("East · 24 / 20");
+  expect(html).toContain("West · 36 / 30");
+  expect(html).toContain("&lt;b&gt;Private &amp; safe&lt;/b&gt;");
+  expect(html).toContain("&lt;summary&gt;");
+  expect(html).toContain("<th>Amount</th><th>Region</th>");
+  expect(html).toContain("<tbody><tr><td>36</td><td>West</td></tr></tbody>");
+  expect(html).not.toMatch(/Internal|hidden-[ab]|<summary>|<b>/);
+  expect(readDashboardSnapshot(snapshot.toString("base64"))).toEqual(entry);
+});
+
+it("keeps gaps and zero baselines distinct in a shared multi-series report", () => {
+  const entry = DashboardWrite.parse({
+    key: "volume",
+    title: "Orders",
+    content: {
+      kind: "markdown",
+      body: "Volumes",
+      board: {
+        datasets: [
+          {
+            name: "orders",
+            columns: ["Day", "Online", "Local"],
+            rows: [
+              ["Mon", 0, 5],
+              ["Tue", 6, null],
+            ],
+          },
+        ],
+        filters: [],
+        widgets: [
+          {
+            kind: "metric",
+            dataset: "orders",
+            title: "Online",
+            field: "Online",
+            compare: "previous",
+          },
+          {
+            kind: "chart",
+            dataset: "orders",
+            title: "Orders",
+            field: "Online",
+            groupBy: "Day",
+            extraFields: ["Local"],
+          },
+        ],
+      },
+    },
+  });
+  const html = dashboardSnapshot(entry).toString().split("-->")[1]!;
+  expect(html).toContain("<th>Local</th><td>Tue</td><td>—");
+  expect(html).toContain("<th>Online</th><td>Mon</td><td>0");
+  expect(html).toContain("<p>+6</p>");
+  expect(html).not.toMatch(/NaN|Infinity|undefined/);
+});
+
+it("freezes grouped period totals across all regions when sharing a report", () => {
+  const entry = DashboardWrite.parse({
+    key: "monthly",
+    title: "Monthly totals",
+    content: {
+      kind: "markdown",
+      body: "Sales by period",
+      board: {
+        datasets: [
+          {
+            name: "sales",
+            columns: ["Month", "Region", "Amount"],
+            rows: [
+              ["March", "North", 80],
+              ["April", "North", 120],
+              ["April", "South", 40],
+            ],
+          },
+        ],
+        filters: ["Region"],
+        filterOptions: [{ field: "Region", initial: "North" }],
+        widgets: [
+          {
+            kind: "metric",
+            dataset: "sales",
+            field: "Amount",
+            title: "Latest month",
+            groupBy: "Month",
+            compare: "previous",
+            changeLabel: "Last month",
+          },
+        ],
+      },
+    },
+  });
+  const snapshot = dashboardSnapshot(entry);
+  const html = snapshot.toString().split("-->")[1]!;
+  expect(html).toContain("<h2>Latest month</h2>160<p>Last month · +80 (100%)</p>");
+  expect(readDashboardSnapshot(snapshot.toString("base64"))).toEqual(entry);
+});
+
+it("freezes formatted totals, deltas, targets and chart values without viewer filters", () => {
+  const sales = { dataset: "sales", field: "Amount" };
+  const entry = DashboardWrite.parse({
+    key: "formatted",
+    title: "Sales",
+    content: {
+      kind: "markdown",
+      body: "Summary",
+      board: {
+        theme: "indigo",
+        datasets: [
+          {
+            name: "sales",
+            columns: ["Region", "Amount", "Rate", "Internal"],
+            rows: [
+              ["East", 1000, 0.1, "hidden-a"],
+              ["<West>", 1250, 0.12, "hidden-b"],
+            ],
+          },
+        ],
+        filters: ["Region"],
+        filterOptions: [{ field: "Region", label: "Viewer only", initial: "East" }],
+        widgets: [
+          {
+            ...sales,
+            kind: "metric",
+            title: "Revenue",
+            format: "currency",
+            currency: "USD",
+            compare: "previous",
+          },
+          {
+            kind: "progress",
+            dataset: "sales",
+            field: "Rate",
+            title: "Conversion",
+            aggregate: "last",
+            format: "percent",
+            decimals: 1,
+            target: 0.15,
+          },
+          {
+            ...sales,
+            kind: "chart",
+            title: "Regions",
+            groupBy: "Region",
+            format: "compact",
+            unit: "<kg>",
+          },
+          { ...sales, kind: "metric", title: "Grouped", format: "number" },
+          { ...sales, kind: "metric", title: "Legacy" },
+          { kind: "table", title: "Visible", dataset: "sales", columns: ["Region"] },
+        ],
+      },
+    },
+  });
+  const snapshot = dashboardSnapshot(entry);
+  const html = snapshot.toString().split("-->")[1]!;
+  expect(html).toContain("<h2>Revenue</h2>$1,250.00<p>+$250.00 (25%)</p>");
+  expect(html).toContain("<p>12.0% / 15.0%</p>");
+  expect(html).toContain("<td>&lt;West&gt;</td><td>1.3K &lt;kg&gt;</td>");
+  expect(html).toContain("<h2>Grouped</h2>2,250<h2>Legacy</h2>2250");
+  expect(html).not.toMatch(/Viewer only|Internal|hidden-[ab]|<West>|<kg>|indigo/);
+  expect(readDashboardSnapshot(snapshot.toString("base64"))).toEqual(entry);
 });

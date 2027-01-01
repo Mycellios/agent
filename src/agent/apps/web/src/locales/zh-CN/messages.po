@@ -9852,6 +9852,10 @@ msgstr "持续"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "持续模式让 Codex 可以连续工作数小时，可能会消耗更多配额。"
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "请选择模型以发送消息。"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 和工具"

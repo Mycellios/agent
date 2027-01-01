@@ -9662,6 +9662,10 @@ msgstr "Persistente"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "O modo persistente permite que o Codex trabalhe por horas e pode consumir mais da sua cota."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Escolha um modelo para enviar mensagens."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos e ferramentas"

@@ -22994,6 +22994,86 @@ msgstr "Persistente"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "En modo persistente, Codex puede trabajar durante horas y consumir más cuota."
 
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create full dashboard"
+msgstr "Crear panel completo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "New dashboard"
+msgstr "Nuevo panel"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create a complete dashboard with filters, metrics, charts and a data table. Use real data and ask me for anything missing."
+msgstr "Crea un panel completo con filtros, métricas, gráficos y una tabla de datos. Usa datos reales y pregúntame si falta algo."
+
+#: src/pages/DashboardBoard.tsx
+msgid "Search board data"
+msgstr "Buscar en los datos del panel"
+
+#: src/pages/DashboardBoard.tsx
+msgid "All values"
+msgstr "Todos los valores"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Empty value"
+msgstr "Valor vacío"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No data"
+msgstr "Sin datos"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Target: {goal}"
+msgstr "Objetivo: {goal}"
+
+#: src/pages/DashboardBoard.tsx
+msgid "{first}–{last} of {total} rows"
+msgstr "{first}–{last} de {total} filas"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Export CSV"
+msgstr "Exportar CSV"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Fewer filters"
+msgstr "Menos filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "More filters"
+msgstr "Más filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. previous"
+msgstr "frente al valor anterior"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. reference"
+msgstr "frente a la referencia"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Worsened"
+msgstr "Empeora"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No target"
+msgstr "Sin objetivo"
+
+#: src/pages/DashboardChart.tsx
+msgid "Series for interval statistics"
+msgstr "Serie para las estadísticas del intervalo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Print view or save as PDF"
+msgstr "Imprimir vista o guardar en PDF"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "The link shows the saved report without your filters. It may include data you can’t see right now."
+msgstr "El enlace muestra el informe guardado sin tus filtros. Puede incluir datos que ahora no ves."
+
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Elige un modelo para enviar mensajes."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos y herramientas"
