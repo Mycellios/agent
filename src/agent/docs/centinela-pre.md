@@ -2,6 +2,14 @@
 
 El operador de PRE puede integrar `listenCentinelaPre(host, port, cert, key)` en un proceso de confianza. Solo escucha HTTPS en 127.0.0.1 y admite una asignación de menos de ocho minutos para el Centinela existente. La API pública y el proceso normal de Agent no cargan este módulo. No usar el ejecutor general, el canal de recuperaciones ni un proxy a Live. No se instalan servicios ni se cambian permisos.
 
+## Entrada privada de una sola lectura
+
+Desde la raíz instalada de Agent, el lanzador puede ejecutar `scripts/centinela-pre-review` bajo un UID dedicado de Linux. No hay unidad instalada. Este modo admite la asignación firmada de API sin capturas. El cliente web exige una lectura por imagen y queda fuera de este modo.
+
+El lanzador entrega dos sockets Unix de flujo ya conectados y autenticados, exclusivos de esa reserva. El descriptor 3 conecta con el supervisor de PRE. El 4 conecta con el lector independiente. Ambos intercambian un objeto JSON UTF-8 por línea y una sola respuesta por petición. El supervisor recibe `operation`, `connection` y `challenge`. Las operaciones son `lookup`, `limits`, `publicCheck` (añade `sandboxId`) y `settlement` (añade `sandboxId` y `runId`). Las respuestas deben proceder de los servicios de confianza descritos abajo. El lector acepta `read` y `revoke` según el contrato de `centinela-pre-reader.ts`. Perder un canal cancela el turno. El supervisor independiente sigue siendo responsable de la retirada y conciliación si muere el proceso.
+
+Systemd entrega los archivos de credenciales de solo lectura `authority`, `tls-cert`, `tls-key`, `boat-key` y `review`, propiedad del UID de servicio. El último contiene el UID, puerto, directorio compartido de Boat, vínculo de Boat, concesión, asignación firmada, proveedor, modelo y endpoint conforme a `centinela-pre-process.ts`. El operador fija el proveedor Pi `local`, el identificador exacto y la URL de inferencia en loopback. El servicio de modelo debe corresponder a ese modelo aprobado, aceptar herramientas y declarar el coste numérico cero en cada inferencia. Un catálogo gratuito o una suscripción por sí solos no lo acreditan.
+
 ## Contrato del controlador
 
 El controlador se ejecuta fuera de Boat y del código de la candidata. Cada operación recibe exclusivamente capacidades de PRE. Si no existe cualquiera de las garantías siguientes, no iniciar el servicio.

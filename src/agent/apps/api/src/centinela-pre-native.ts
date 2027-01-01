@@ -193,7 +193,8 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
       sandboxId = (await machine.start(signal)).sandboxId;
       await active(signal);
       let answer: string | undefined;
-      let measured = false;
+      let requested = 0;
+      let measured = 0;
       z.strictObject({ sandboxId: z.literal(sandboxId), passed: z.literal(true) }).parse(
         await s.publicCheck(sandboxId, signal),
       );
@@ -213,7 +214,10 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
           privateContent: true,
           model,
           fallbackModels: [],
-          beforeModelCall: () => active(signal),
+          beforeModelCall: async () => {
+            await active(signal);
+            requested++;
+          },
           tools: [
             {
               name: tool,
@@ -271,10 +275,11 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
             if (event.name !== tool) throw new Error();
             break;
           case "usage":
-            measured = true;
+            measured++;
             if (
               event.provider !== model.provider ||
               event.model !== model.id ||
+              event.costSource !== "provider-reported" ||
               event.costUsd !== 0
             )
               throw new Error();
@@ -286,7 +291,7 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
             throw new Error();
         }
       }
-      if (!measured || !answer) throw new Error();
+      if (!measured || measured !== requested || !answer) throw new Error();
       return { reviewer, runId, conversationId, answer };
     },
     async revokeAndStop(_, runId, signal) {
