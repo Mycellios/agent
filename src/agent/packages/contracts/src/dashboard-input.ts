@@ -1,3 +1,4 @@
+import { DashboardBoardSpec } from "./dashboard-board.js";
 import { z } from "zod";
 
 const label = z.string().trim().min(1).max(100);
@@ -217,6 +218,7 @@ export const DashboardWrite = z
       }),
       z.strictObject({
         kind: z.literal("markdown"),
+        board: DashboardBoardSpec.optional(),
         ...report,
         panels: z
           .array(

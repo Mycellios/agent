@@ -1,5 +1,6 @@
 import {
   type DashboardChart as Chart,
+  boardBarGeometry,
   chartSeries,
   dashboardColors,
   dashboardPlot,
@@ -7,7 +8,8 @@ import {
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SporeField } from "./DashboardMotion";
 
-export const ink = (i: number) => "var(--ink-" + (i % 6) + ")";
+export const ink = (i: number, themed = false) =>
+  themed ? `var(--board-series-${i % 6})` : `var(--ink-${i % 6})`;
 type Points = Chart["points"];
 // Piecewise cubic Hermite interpolation with sign-limited harmonic tangents.
 export function monotone(values: (number | null)[], x: (i: number) => number) {
@@ -61,6 +63,11 @@ export function monotone(values: (number | null)[], x: (i: number) => number) {
 type Props = {
   chart: Chart;
   feature: boolean;
+  board?: boolean;
+  themed?: boolean;
+  formattedAxis?: boolean;
+  percentage?: Intl.NumberFormat;
+  stacked?: boolean;
   current: number;
   select: (index: number) => void;
   zoom: number;
@@ -73,6 +80,11 @@ type Props = {
 export function DashboardPlot({
   chart,
   feature,
+  board = false,
+  themed = false,
+  formattedAxis = false,
+  percentage,
+  stacked = false,
   current,
   select,
   zoom,
@@ -102,22 +114,51 @@ export function DashboardPlot({
     { style, points } = chart,
     n = points.length;
   const series = ["bars", "bar", "area", "line", "mixed", "band"].includes(style);
+  const expandedSeries = board && feature && series && rows.length > 1;
+  const tintedInterval = themed || expandedSeries;
   const bars = style === "bars" || style === "bar" || style === "mixed";
-  const vals = rows.flatMap((row) =>
-    row.points.flatMap((p) =>
-      p.value == null ? [] : [p.value, p.high ?? p.value, p.low ?? p.value],
-    ),
+  const geometry = useMemo(
+    () => (style === "bars" && stacked ? boardBarGeometry(chart, true) : undefined),
+    [chart, style, stacked],
   );
-  const min = Math.min(...vals, 0),
-    max = Math.max(...vals, 0);
+  const segments = useMemo(() => {
+    const bySeries = new Map<number, NonNullable<typeof geometry>["bars"]>();
+    for (const bar of geometry?.bars ?? []) {
+      const existing = bySeries.get(bar.series);
+      if (existing) existing.push(bar);
+      else bySeries.set(bar.series, [bar]);
+    }
+    return bySeries;
+  }, [geometry]);
+  const vals = geometry
+    ? []
+    : rows.flatMap((row) =>
+        row.points.flatMap((p) =>
+          p.value == null ? [] : [p.value, p.high ?? p.value, p.low ?? p.value],
+        ),
+      );
+  const min = geometry?.min ?? Math.min(...vals, 0),
+    max = geometry?.max ?? Math.max(...vals, 0);
   const unit = 10 ** Math.floor(Math.log10(max - min || 1));
   const step = unit / (max - min < unit * 3 ? 4 : 1);
-  const low = Math.floor(min / step) * step,
-    high = Math.ceil(max / step) * step || (!low ? 1 : 0);
-  const left = Math.min(
-      w * 0.16,
-      Math.max(28, Math.min(64, Math.max(fmt.format(high).length, fmt.format(low).length) * 7 + 7)),
-    ),
+  const low = geometry ? (min === max ? -1 : min) : Math.floor(min / step) * step;
+  const high = geometry ? (min === max ? 1 : max) : Math.ceil(max / step) * step || (!low ? 1 : 0);
+  const axisTicks = geometry ? [...new Set([0, min, max])] : [low, (low + high) / 2, high];
+  const axisLabels = axisTicks.map((v) => {
+    if (formattedAxis) return fmt.format(v);
+    const label = fmt.format(Number(v.toPrecision(5)));
+    return board && label.length > 10 ? v.toExponential(3) : label;
+  });
+  const axisWidth = Math.max(...axisLabels.map((label) => label.length * 8));
+  const left = board
+      ? Math.min(w * 0.25, 88, Math.max(28, axisWidth + 8))
+      : Math.min(
+          w * 0.16,
+          Math.max(
+            28,
+            Math.min(64, Math.max(fmt.format(high).length, fmt.format(low).length) * 7 + 7),
+          ),
+        ),
     right = w - 10;
   const top = 16,
     bottom = h - 28;
@@ -128,7 +169,8 @@ export function DashboardPlot({
   const windowRight = interval ? x(interval[1]) : 0;
   const selected = points[current]!;
   const axisCount = Math.min(n, 6, Math.max(2, Math.floor(w / 74)));
-  const color = (i: number) => (feature && !i ? "#c8ee6e" : ink(i));
+  const color = (i: number) =>
+    feature && !i ? (board ? "var(--lime)" : "#c8ee6e") : ink(i, themed);
   const marks = useMemo(() => (series ? [] : dashboardPlot(chart)), [chart, series]);
   const total = points.reduce((sum, p) => sum + (p.value ?? 0), 0);
   const donut = style === "pie";
@@ -160,12 +202,16 @@ export function DashboardPlot({
       x,
     );
   const main = curve(points);
+  const revealId = shapeId + "-reveal";
   const moving = feature && !bars && points.length > 1 && points.every((p) => p.value !== null);
-  const pill = Math.min(w, Math.max(42, selected.label.length * 6 + 18));
+  const charWidth = board ? 8 : 6;
+  const pill = Math.min(w, Math.max(42, selected.label.length * charWidth + 18));
   const center = Math.max(pill / 2, Math.min(w - pill / 2, x(current)));
   const ticks = Array.from({ length: axisCount }, (_, i) =>
     Math.round((i * (n - 1)) / Math.max(1, axisCount - 1)),
   );
+  const tickSpace = (right - left) / Math.max(1, axisCount - 1);
+  const tickLimit = board ? Math.max(2, Math.floor((tickSpace - 8) / charWidth)) : 6;
   const short = (label: string, limit: number) =>
     label.length <= limit ? label : label.slice(0, limit - 1) + "…";
   return (
@@ -193,6 +239,7 @@ export function DashboardPlot({
             {interval && (
               <div
                 className="panel-window"
+                data-board-series={tintedInterval || undefined}
                 aria-hidden="true"
                 style={{
                   left: windowLeft,
@@ -202,7 +249,7 @@ export function DashboardPlot({
                 }}
               />
             )}
-            {series && feature && !bars && (
+            {series && feature && !bars && !tintedInterval && (
               <SporeField
                 key={JSON.stringify(points)}
                 width={w}
@@ -222,7 +269,7 @@ export function DashboardPlot({
             >
               {series ? (
                 <>
-                  {[low, (low + high) / 2, high].map((v, i) => (
+                  {axisTicks.map((v, i) => (
                     <g key={i} className="panel-axis">
                       <path
                         d={`M${left} ${y(v)}H${w}`}
@@ -230,8 +277,16 @@ export function DashboardPlot({
                         strokeDasharray={i ? "3 5" : undefined}
                         opacity=".22"
                       />
-                      <text x={left - 7} textAnchor="end" y={y(v) + 4}>
-                        {fmt.format(Number(v.toPrecision(5)))}
+                      <text
+                        x={left - (board ? 8 : 7)}
+                        textAnchor="end"
+                        y={y(v) + 4}
+                        textLength={
+                          board && axisLabels[i]!.length * 8 > left - 8 ? left - 8 : undefined
+                        }
+                        lengthAdjust="spacingAndGlyphs"
+                      >
+                        {axisLabels[i]}
                       </text>
                     </g>
                   ))}
@@ -239,13 +294,33 @@ export function DashboardPlot({
                     {rows.map((row, j) => {
                       const kind = style === "mixed" ? (row.style ?? (j ? "line" : "bar")) : style;
                       const line = j ? curve(row.points) : main;
+                      const dashed = expandedSeries && j === 1;
                       const barRows = rows.filter(
                         (r, k) => style !== "mixed" || (r.style ?? (k ? "line" : "bar")) === "bar",
                       );
-                      const barWidth = (((right - left) / n) * 0.72) / Math.max(1, barRows.length);
+                      const barWidth =
+                        (((right - left) / n) * 0.72) /
+                        (geometry ? 1 : Math.max(1, barRows.length));
                       return (
                         <g key={j}>
-                          {kind === "bar" || kind === "bars" ? (
+                          {geometry ? (
+                            segments
+                              .get(j)
+                              ?.map(({ index, from, to }) => (
+                                <rect
+                                  key={index}
+                                  data-board-bar=""
+                                  data-category={index}
+                                  data-series={j}
+                                  x={x(index) - barWidth / 2}
+                                  y={y(Math.max(from, to))}
+                                  width={barWidth}
+                                  height={Math.abs(y(to) - y(from))}
+                                  fill={color(j)}
+                                  opacity={index === current ? 1 : 0.62}
+                                />
+                              ))
+                          ) : kind === "bar" || kind === "bars" ? (
                             row.points.map((p, i) => {
                               if (p.value == null) return null;
                               const height = Math.abs(y(0) - y(p.value)),
@@ -261,7 +336,7 @@ export function DashboardPlot({
                                       animationDelay: Math.min(i, 12) * 38 + "ms",
                                     }}
                                     fill={
-                                      feature ? color(j) : rows.length > 1 ? ink(j) : "var(--ink)"
+                                      feature || themed || rows.length > 1 ? color(j) : "var(--ink)"
                                     }
                                     opacity={i === current ? 1 : 0.62}
                                     d={`M0 0V${-height + r}q0 ${-r} ${r} ${-r}h${barWidth - 2 * r}q${r} 0 ${r} ${r}V0Z`}
@@ -293,9 +368,32 @@ export function DashboardPlot({
                                   opacity=".13"
                                 />
                               )}
+                              {/* Animate the reveal separately so the dash spacing stays in pixels. */}
+                              {dashed && (
+                                <mask
+                                  id={revealId}
+                                  maskUnits="userSpaceOnUse"
+                                  x="0"
+                                  y="0"
+                                  width={w}
+                                  height={h}
+                                >
+                                  <path
+                                    className="panel-line"
+                                    pathLength="1"
+                                    d={line.path}
+                                    stroke="white"
+                                    strokeWidth="6"
+                                    strokeLinecap="round"
+                                    fill="none"
+                                  />
+                                </mask>
+                              )}
                               <path
-                                className="panel-line"
-                                pathLength="1"
+                                className={dashed ? "board-line-dashed" : "panel-line"}
+                                pathLength={dashed ? undefined : 1}
+                                mask={dashed ? "url(#" + revealId + ")" : undefined}
+                                strokeDasharray={dashed ? "8 6" : undefined}
                                 d={line.path}
                                 stroke={color(j)}
                                 strokeLinecap="round"
@@ -336,7 +434,7 @@ export function DashboardPlot({
                       );
                     })}
                   </g>
-                  {interval && (
+                  {interval && !geometry && !tintedInterval && (
                     <>
                       <defs>
                         <clipPath id={shapeId + "-clip"}>
@@ -392,7 +490,7 @@ export function DashboardPlot({
                           fill={color(0)}
                         />
                         <text fill="var(--moss)" textAnchor="middle" y="4">
-                          {short(selected.label, Math.floor((pill - 12) / 6))}
+                          {short(selected.label, Math.floor((pill - 12) / charWidth))}
                         </text>
                       </g>
                     </>
@@ -400,19 +498,20 @@ export function DashboardPlot({
                   {(bars && n <= Math.floor(w / 22) && points.every((p) => p.label.length < 3)
                     ? points.map((_, i) => i)
                     : ticks
-                  ).map((i) =>
-                    feature && Math.abs(x(i) - center) < pill / 2 + 30 ? null : (
-                      <text
-                        key={i}
-                        className="panel-axis"
-                        x={Math.min(w - 18, Math.max(18, x(i)))}
-                        y={h - 7}
-                        textAnchor="middle"
-                      >
-                        {short(points[i]!.label, 6)}
+                  ).map((i) => {
+                    const label = short(points[i]!.label, tickLimit);
+                    const half = board ? Math.min(w / 2, (label.length * charWidth) / 2 + 4) : 18;
+                    const labelX = Math.min(w - half, Math.max(half, x(i)));
+                    const overlaps = board
+                      ? Math.abs(labelX - center) < pill / 2 + half
+                      : Math.abs(x(i) - center) < pill / 2 + 30;
+                    if (feature && overlaps) return null;
+                    return (
+                      <text key={i} className="panel-axis" x={labelX} y={h - 7} textAnchor="middle">
+                        {label}
                       </text>
-                    ),
-                  )}
+                    );
+                  })}
                 </>
               ) : donut ? (
                 <g transform={`translate(${plotWidth / 2},${h / 2})`}>
@@ -427,7 +526,7 @@ export function DashboardPlot({
                         r={radius}
                         transform={`rotate(${start * 360 - 90})`}
                         fill="none"
-                        stroke={ink(i)}
+                        stroke={ink(i, themed)}
                         strokeWidth={Math.min(26, radius * 0.48)}
                         pathLength={length}
                         strokeDasharray={
@@ -559,9 +658,13 @@ export function DashboardPlot({
               <div className="panel-slices">
                 {points.map((p, i) => (
                   <div key={i} data-current={i === current} onPointerEnter={() => select(i)}>
-                    <i style={{ background: ink(i) }} />
+                    <i style={{ background: ink(i, themed) }} />
                     {p.label}
-                    <strong>{fmt.format(Number(((100 * p.value!) / total).toFixed(1)))}%</strong>
+                    <strong>
+                      {percentage
+                        ? percentage.format(p.value! / total)
+                        : fmt.format(Number(((100 * p.value!) / total).toFixed(1))) + "%"}
+                    </strong>
                   </div>
                 ))}
               </div>

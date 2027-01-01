@@ -1,3 +1,4 @@
+export * from "./dashboard-board.js";
 import { z } from "zod";
 import { DashboardWrite } from "./dashboard-input.js";
 export * from "./dashboard-input.js";

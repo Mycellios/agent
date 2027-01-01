@@ -11,6 +11,14 @@ describe("delegation fallbacks", () => {
     expect(requestReadsSpanish("Revisa el pla i digues-me la data.")).toBe(false);
   });
 
+  it("uses the person's language for links from the panel composer", () => {
+    expect(requestReadsSpanish("Crea un panel completo con filtros, métricas y gráficos.")).toBe(true);
+    expect(requestReadsSpanish("Actualiza el elemento «ventas» del panel con la herramienta dashboard.")).toBe(true);
+    expect(requestReadsSpanish("Usa la herramienta dashboard para crear una tarjeta sobre ventas.")).toBe(true);
+    expect(requestReadsSpanish("Create a complete dashboard with filters, metrics and charts.")).toBe(false);
+    expect(requestReadsSpanish("Update dashboard item “Crea un panel” with the dashboard tool.")).toBe(false);
+  });
+
   it("names who got the work and promises the report that the return will bring", () => {
     expect(delegationAcknowledgement(["Investigadora"], true)).toBe("He encargado esto a Investigadora. Te aviso cuando termine.");
     expect(delegationAcknowledgement(["Ana", "Leo", "Ana"], false)).toBe("I've handed this to Ana and Leo. I'll report back when they finish.");
