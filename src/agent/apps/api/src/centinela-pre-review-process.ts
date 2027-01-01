@@ -1,5 +1,6 @@
 // Private process entry. Launch with scripts/centinela-pre-review and two
 // authenticated Unix streams from the supervisor. No normal API imports this.
+import { LIVE_MODEL_CATALOG_ENV } from "@mycellios/adapters/pi-live-cache";
 import { once } from "node:events";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -63,7 +64,7 @@ async function main() {
   try {
     process.env.MYCELLIOS_LOCAL_MODELS = cfg.model;
     process.env.MYCELLIOS_LOCAL_MODELS_URL = cfg.endpoint;
-    process.env.RAKAZO_LIVE_MODEL_CATALOG = "off";
+    process.env[LIVE_MODEL_CATALOG_ENV] = "off";
     const { PiAgentRuntime } = await import("@mycellios/adapters/pi-runtime");
     let calls = 0;
     const runtime = new PiAgentRuntime({
