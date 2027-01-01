@@ -2,8 +2,10 @@ import type { Api, Context, Model, Models } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { openAICodexResponsesApi } from "@earendil-works/pi-ai/api/openai-codex-responses.lazy";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withLeadingCodexInstructions } from "./codex-leading-instructions.js";
+import { desktopModelAccess } from "./desktop-model-access.js";
+import * as runtime from "./pi-runtime.js";
 import { observedPiStream } from "./pi-usage.js";
 
 const user = { role: "user", content: [{ type: "input_text", text: "hello" }] };
@@ -112,3 +114,85 @@ describe("Codex request through Pi", () => {
     );
   });
 });
+
+it.each([
+  ["ordinary", false, undefined, false],
+  ["private content", true, undefined, true],
+  ["private bridge", false, "private", true],
+] as const)(
+  "respects Desktop privacy for %s",
+  async (_, privateContent, mode, keepInstructions) => {
+    const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "fixture" } };
+    const config = {
+      provider: "openai-codex",
+      id: "gpt-6.1-sol",
+      oauth: {
+        credential: {
+          type: "oauth" as const,
+          access: `e30.${Buffer.from(JSON.stringify(claims)).toString("base64")}.fixture`,
+          refresh: "fixture",
+          expires: Date.now() + 3600000,
+        },
+      },
+    };
+    const target = runtime.resolveRuntimeModel(config);
+    const id = "gpt-6.3-astra";
+    const resolve = vi.spyOn(runtime, "resolveRuntimeModel").mockReturnValue({
+      ...target,
+      modelId: id,
+      model: { ...target.model!, id },
+    });
+    let body: Record<string, unknown> | undefined;
+    vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
+      const raw = init.body;
+      const zlib = await import("node:zlib");
+      body = JSON.parse(
+        typeof raw === "string" ? raw : zlib.zstdDecompressSync(raw as Uint8Array).toString(),
+      );
+      return new Response("{}", { status: 400 });
+    });
+    try {
+      const transport = desktopModelAccess(
+        { ...config, id },
+        new AbortController().signal,
+        new Set(),
+        {
+          runId: "run",
+          userId: "owner",
+          operationKind: "answer",
+          push: () => undefined,
+          onUsage: undefined,
+          privateContent,
+        },
+        mode,
+      ).desktopTransport!;
+      const stream = await transport.open(
+        {
+          systemPrompt: "Keep this intact.",
+          messages: [{ role: "user", content: "hello", timestamp: 1 }],
+        },
+        { transport: "sse", maxRetries: 0, sessionId: "fixture" },
+      );
+      try {
+        while (!(await stream.read()).done) {
+          /* consume */
+        }
+      } finally {
+        await stream.cancel();
+      }
+      expect(body).toBeDefined();
+      if (keepInstructions) {
+        expect(body).toHaveProperty("instructions", "Keep this intact.");
+        expect(body).not.toHaveProperty("prompt_cache_key");
+      } else {
+        expect(body?.input).toMatchObject([
+          { role: "developer", content: "Keep this intact." },
+          { role: "user" },
+        ]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      resolve.mockRestore();
+    }
+  },
+);

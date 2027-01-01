@@ -81,7 +81,7 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
     const request = (access: string | undefined, limits?: { timeoutMs: number }) => reliableModelStream(target.models, model, context as Context, withCloudflareAuth(config, { ...safe, ...limits, signal: ownedSignal, apiKey: access ?? target.apiKey } as ModelsSimpleStreamOptions), config.maxTokens, () => credentials?.accessToken ?? target.apiKey,
       options => observedPiStream(target.models, model, context as Context, options, accounting.push, observer,
         { operationKind: accounting.operationKind ?? "answer", userId: accounting.userId, runId: accounting.runId, allowPrivateEndpoint: config.allowPrivateEndpoint },
-        { recordUsage: accounting.onUsage, ...(renewable ? { onProviderError: (message: AssistantMessage) => { providerRejection = message; } } : {}) }));
+        { privateContent: mode === "private" || accounting.privateContent, recordUsage: accounting.onUsage, ...(renewable ? { onProviderError: (message: AssistantMessage) => { providerRejection = message; } } : {}) }));
     // Another call can renew the shared credential while this one is in flight.
     const sentAccess = credentials?.accessToken;
     let stream = request(sentAccess);
