@@ -1,12 +1,11 @@
 // Private process entry. Launch with scripts/centinela-pre-review and two
 // authenticated Unix streams from the supervisor. No normal API imports this.
 import { once } from "node:events";
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { listenCentinelaPre, preReviewGrant } from "./centinela-pre.js";
 import { preChannel } from "./centinela-pre-channel.js";
+import { credential } from "./centinela-pre-credential.js";
 import { nativePreHost } from "./centinela-pre-native.js";
 import { assignmentReader } from "./centinela-pre-reader.js";
 
@@ -30,27 +29,6 @@ const config = z.strictObject({
     .refine((id) => id !== "scripted"),
   endpoint: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/v1$/),
 });
-
-async function credential(directory: string, name: string) {
-  const file = await open(
-    join(directory, name),
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  );
-  try {
-    const st = await file.stat();
-    if (
-      !st.isFile() ||
-      st.uid !== process.geteuid?.() ||
-      st.mode & 0o377 ||
-      st.size < 1 ||
-      st.size > 32768
-    )
-      throw Error("PRE credential unavailable");
-    return await file.readFile("utf8");
-  } finally {
-    await file.close();
-  }
-}
 
 async function main() {
   const directory = process.env.CREDENTIALS_DIRECTORY;
