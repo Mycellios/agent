@@ -241,9 +241,11 @@ export function DesktopRequiredUpdate() {
         ) : updates.message ? (
           <p role="status" className="text-sm text-muted-foreground">{updates.message}</p>
         ) : null}
-        <Button disabled={updates.busy || working || state.handoffComplete === true} onClick={onAction}>
-          {action}
-        </Button>
+        {!state.managedByStore && (
+          <Button disabled={updates.busy || working || state.handoffComplete === true} onClick={onAction}>
+            {action}
+          </Button>
+        )}
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
@@ -251,7 +253,7 @@ export function DesktopRequiredUpdate() {
           >
             <Trans>Not now</Trans>
           </Button>
-          {(state.phase === "idle" || state.phase === "error" || state.handoffComplete) && (
+          {!state.managedByStore && (state.phase === "idle" || state.phase === "error" || state.handoffComplete) && (
             <a
               href={new URL("/downloads/desktop", productBrand.apiBaseUrl).href}
               target="_blank"
@@ -383,7 +385,7 @@ export function DesktopUpdateSection() {
       </h3>
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">v{state.currentVersion}</span>
-        <Button
+        {!state.managedByStore && <Button
           variant="outline"
           disabled={busy || (state.installPending && !canForcePending) || (downloading && !canSchedule) || state.phase === "checking"}
           onClick={() => void act(canForcePending ? "forceInstall" : ready || canSchedule ? "installWhenIdle" : "check")}
@@ -400,7 +402,7 @@ export function DesktopUpdateSection() {
           ) : (
             <Trans>Check for updates</Trans>
           )}
-        </Button>
+        </Button>}
       </div>
       {state.installPending ? (
         <div className="mt-2 flex items-center justify-between gap-3">
@@ -416,7 +418,7 @@ export function DesktopUpdateSection() {
             <Trans>Up to date</Trans>
           ) : null)}
       </p>
-      {message && !state.installPending && !state.handoffComplete && <a
+      {message && !state.managedByStore && !state.installPending && !state.handoffComplete && <a
         href={new URL("/downloads/desktop", productBrand.apiBaseUrl).href}
         target="_blank" rel="noopener noreferrer"
         className="mt-2 inline-block text-xs text-muted-foreground underline underline-offset-4"

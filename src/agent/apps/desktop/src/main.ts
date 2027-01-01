@@ -6,6 +6,7 @@ import { desktopAnimationRenderer } from "./animation-renderer.js";
 import { LocalVoice, requireDictationOptions, requireVoiceModelKind } from "./local-voice.js";
 import { LocalModels } from "./local-models.js";
 import { AppBehavior } from "./app-behavior.js";
+import { userDataFolder } from "./user-data-folder.js";
 import { controlDigest, installationPublisher, verifyStagedPublisher, windowsUpdatePolicy, type WindowsUpdatePolicy } from "./windows-update-policy.js";
 import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
@@ -216,7 +217,11 @@ async function openSystemInstaller(file: string): Promise<void> {
   if (failure) throw Error(failure);
 }
 
+// Electron sets this only for an MSIX/appx install. The Store owns updates there, and the
+// package (not the app) owns the taskbar identity and Windows startup.
+const storeBuild = process.windowsStore === true;
 const updaterEnvironment = {
+  store: storeBuild,
   packaged: app.isPackaged,
   version: app.getVersion(),
   disabled: process.env.MYCELLIOS_AGENT_UPDATES_ENABLED !== "1" || DISABLE_AUTO_UPDATE,
@@ -235,7 +240,8 @@ const automaticDesktopUpdater = new DesktopUpdateController(
 // Fedora RPM, Debian DEB and macOS disk images update from the same catalog as
 // Windows; AppImages and unpackaged builds own no package and get no offer.
 const catalogPackage: ManualPackageKind | null =
-  process.platform === "win32" && process.arch === "x64" ? "windows-x64"
+  storeBuild ? null
+    : process.platform === "win32" && process.arch === "x64" ? "windows-x64"
     : process.platform === "linux" && process.arch === "x64" ? linuxPackageKind(process.execPath)
       : process.platform === "darwin" ? macosPackageKind(process.arch)
         : null;
@@ -541,7 +547,7 @@ async function loadBackgroundPreference(profile: string) {
   }) : undefined;
   appBehavior = new AppBehavior({
     ...(macWake ? { wake: (enabled: boolean) => macWake.prepare(enabled) } : {}),
-    packaged: app.isPackaged, platform: process.platform,
+    packaged: app.isPackaged && !storeBuild, platform: process.platform,
     read: () => readPrivateFile(path.join(profile, "app-behavior.json"), 4096).catch(() => null),
     write: raw => writePrivateFile(path.join(profile, "app-behavior.json"), raw),
     login: { get: () => app.getLoginItemSettings().openAtLogin,
@@ -593,7 +599,7 @@ if (PERFORMANCE_USER_DATA) {
   app.setPath("sessionData", path.join(PERFORMANCE_USER_DATA, "session"));
 } else {
   // Keep sessions, permissions and local projects across the customer-facing rename.
-  app.setPath("userData", path.join(app.getPath("appData"), "Mycellios Agent"));
+  app.setPath("userData", path.join(app.getPath("appData"), userDataFolder(storeBuild)));
 }
 app.once("will-finish-launching", () => markOnce("rk:main:will-finish-launching"));
 app.once("ready", () => markOnce("rk:main:ready"));
@@ -770,7 +776,7 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
       contextIsolation: true,
       sandbox: true,
       ...(partition === null ? {} : { partition }),
-      additionalArguments:[...(process.env.MYCELLIOS_MEET === "1" ? ["--mycellios-meet"] : []), ...(ISOLATED_DEV ? [`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`] : [])],
+      additionalArguments:[...(storeBuild ? ["--mycellios-store"] : []), ...(process.env.MYCELLIOS_MEET === "1" ? ["--mycellios-meet"] : []), ...(ISOLATED_DEV ? [`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`] : [])],
     },
   });
   win.on("unresponsive", () =>
@@ -1341,6 +1347,7 @@ function installApplicationMenu() {
   };
   const contribute: Electron.MenuItemConstructorOptions = {
     label: "Contribute compute…",
+    visible: !storeBuild,
     click: () => { if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL("https://www.mycellios.com/dashboard?view=contribute"); },
   };
   const quitDesktop: Electron.MenuItemConstructorOptions = {
@@ -1769,7 +1776,7 @@ if (!hasSingleInstanceLock) {
 
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
-  if (process.platform === "win32") app.setAppUserModelId(app.isPackaged
+  if (process.platform === "win32" && !storeBuild) app.setAppUserModelId(app.isPackaged
     ? "com.mycellios.agent.desktop" : "com.mycellios.agent.desktop.dev");
   installSessionPermissions(session.defaultSession, permissionTarget);
   const userDataDir = app.getPath("userData");
@@ -2186,8 +2193,9 @@ app.whenReady().then(async () => {
   const browserAuthAttempts = new Map<string, AbortController>();
   // Development builds may opt one loopback preview page in; packaged builds ignore it.
   const contributionDevOrigin = developmentContributionOrigin(app.isPackaged, process.env.MYCELLIOS_DEV_CONTRIBUTION_ORIGIN);
+  // The Store package cannot install the contribution Windows service.
   const contributionRequest = (event: Electron.IpcMainInvokeEvent) =>
-    fromMainWindow(event) && event.senderFrame !== null &&
+    !storeBuild && fromMainWindow(event) && event.senderFrame !== null &&
     mayManageContribution(event.senderFrame.url, event.senderFrame === event.sender.mainFrame, contributionDevOrigin);
   if (videoStudioEnabled(process.env.MYCELLIOS_VIDEO_STUDIO)) installAppsStudio({ userData: userDataDir, context: async event => {
     const captured = mainWindow;

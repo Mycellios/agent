@@ -93,10 +93,10 @@ export function UpdatesPanel({ ownerId, onWhatsNew, onClose, onBusyChange }: {
           control={<span className="rk-settings-value">{channel}</span>} />
         {bridge && state ? <>
           <SettingsRow label={`${t`Version`} ${state.currentVersion}`} description={<span role="status">{nativeMessage}</span>}
-            control={<Button variant="outline" size="sm" disabled={pending || restarting || !supported || state.handoffComplete || phase === "checking" || phase === "downloading"}
+            control={state.managedByStore ? undefined : <Button variant="outline" size="sm" disabled={pending || restarting || !supported || state.handoffComplete || phase === "checking" || phase === "downloading"}
               onClick={() => void native?.act(action)}>{phase === "downloading" ? `${Math.round(state.percent ?? 0)} %` : phase === "checking" ? t`Checking…` : phase === "ready" ? (systemInstaller ? t`Open installer` : t`Restart to update`) : phase === "available" ? t`Download update` : t`Check for updates`}</Button>} />
           {phase === "downloading" && <div className="px-4 pb-3"><progress aria-label={t`Download progress`} max={100} value={Math.max(0, Math.min(100, state.percent ?? 0))} className="h-1.5 w-full accent-primary" /></div>}
-          {!restarting && !state.handoffComplete && (phase === "error" || state.relaunchError || (phase === "ready" && state.message)) &&
+          {!state.managedByStore && !restarting && !state.handoffComplete && (phase === "error" || state.relaunchError || (phase === "ready" && state.message)) &&
             <a href={new URL("/downloads/desktop", productBrand.apiBaseUrl).href} target="_blank" rel="noopener noreferrer"
               className="mx-4 my-2 inline-block text-xs text-muted-foreground underline underline-offset-4">{t`Download the latest version`}</a>}
           {(bridge.relaunchWhenIdle || bridge.restartWhenIdle) && <SettingsRow label={t`Restart Mycellios`}
@@ -104,7 +104,7 @@ export function UpdatesPanel({ ownerId, onWhatsNew, onClose, onBusyChange }: {
             control={<Button variant="outline" size="sm" disabled={pending || state.installCommitted} aria-describedby={`${id}-restart`}
               onClick={() => void native?.act(restarting ? "cancelRestart" : updateOnRestart ? "installWhenIdle" : "restartWhenIdle")}>
               {state.installCommitted ? t`Restarting…` : restarting ? t`Cancel restart` : updateOnRestart ? (systemInstaller ? t`Open installer when idle` : t`Update and restart when idle`) : t`Restart when idle`}</Button>} />}
-          {preferences && <>
+          {preferences && !state.managedByStore && <>
             <SettingsRow label={<Label htmlFor={`${id}-download`}>{t`Download updates automatically`}</Label>} description={preferences.supported ? t`Download new versions in the background.` : t`This installation is updated from the project or its system installer.`}
               control={<Switch id={`${id}-download`} checked={preferences.autoDownload} disabled={pending || !preferences.supported}
                 onCheckedChange={autoDownload => void save({ autoDownload })} />} />

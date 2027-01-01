@@ -4,7 +4,7 @@ import vm from "node:vm";
 import type { MycelliosDesktop, RakazoSetup } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 
-function runPreload(file: string, ipc: { invoke?: unknown; on?: unknown; off?: unknown; send?: unknown } = {}) {
+function runPreload(file: string, ipc: { invoke?: unknown; on?: unknown; off?: unknown; send?: unknown } = {}, argv: string[] = []) {
   const invoke =
     (ipc.invoke as ReturnType<typeof vi.fn>) ?? vi.fn(async (channel: string) => ({ channel }));
   const on = (ipc.on as ReturnType<typeof vi.fn>) ?? vi.fn();
@@ -16,7 +16,7 @@ function runPreload(file: string, ipc: { invoke?: unknown; on?: unknown; off?: u
 
   vm.runInNewContext(source, {
     document: { addEventListener },
-    process: { platform: "linux", argv: ["--mycellios-chat-space=space-a", "--mycellios-quick-ask-space=space-q"] },
+    process: { platform: "linux", argv: ["--mycellios-chat-space=space-a", "--mycellios-quick-ask-space=space-q", ...argv] },
     require(moduleName: string) {
       if (moduleName !== "electron") throw new Error(`Unexpected preload import: ${moduleName}`);
       return { contextBridge: { exposeInMainWorld }, ipcRenderer: { invoke, on, off, send } };
@@ -49,6 +49,12 @@ it("exposes bounded native notification operations and removes click listeners",
 });
 
 describe("desktop preload bridge", () => {
+  it("offers the contribution service everywhere except the Microsoft Store package", () => {
+    const bridge = (argv: string[]) => runPreload("preload.cjs", {}, argv).exposeInMainWorld.mock.calls[0]![1] as MycelliosDesktop;
+    expect(bridge([]).runtime?.enroll).toBeTypeOf("function");
+    expect(bridge(["--mycellios-store"]).runtime).toBeUndefined();
+  });
+
   it.each(["preload.cjs", "floating-chat-preload.cjs", "development-preload.cjs"])(
     "publishes matching bridge bindings in %s",
     (file) => {
