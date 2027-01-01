@@ -110,6 +110,7 @@ const SIMPLE_TOOLS = new Map<string, SimpleKind>(Object.entries({
   schedule_cancel: "schedule_write",
   create_child_routine: "schedule_write",
   scratchpad_list: "notes",
+  proactivity_items: "notes",
   scratchpad_add: "notes",
   scratchpad_update: "notes",
   scratchpad_complete: "notes",

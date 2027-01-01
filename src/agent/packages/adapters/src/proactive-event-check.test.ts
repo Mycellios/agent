@@ -1,4 +1,4 @@
-import { ProactiveLookUpdate } from "@mycellios/contracts";
+import { DEFAULT_FOLLOW_UP_SETTINGS, ProactiveLookUpdate } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { TemporaryMcpFailure } from "./connector-safety.js";
 import { currentLook, lookReceipt } from "./look-attention.js";
@@ -6,7 +6,13 @@ import {
   checkProactiveEventSource,
   compareProactiveEventSnapshot,
   reviewChanges,
+  proactiveAccountOptions,
+  eventTargets,
+  targetKey,
 } from "./proactive-event-check.js";
+vi.mock("./proactive-event-context.js", async (original) => ({
+  ...await original<typeof import("./proactive-event-context.js")>(), pendingChatPlans: vi.fn(async () => []),
+}));
 import { PROACTIVE_EVENT_INTERVAL_MS } from "./proactive-event-state.js";
 import { proactiveLookStatus, updateProactiveLook } from "./proactive-look.js";
 
@@ -51,6 +57,8 @@ describe("proactive event settings", () => {
     ).toBe(true);
     for (const patch of [
       { eventSources: ["other"] },
+      { jarvisSources: ["jchat"], watch: { source: "gmail", enabled: true } },
+      { jarvisSources: ["jmail"], onlyIfNew: true, enabled: true, every: "daily" },
       { eventSources: ["gmail", "gmail"] },
       { eventFilter: "x".repeat(201) },
       { recentEvents: [] },
@@ -197,7 +205,7 @@ describe("proactive connector snapshots", () => {
 });
 
 it.each(["gmail", "calendar"] as const)(
-  "rechecks a personal %s grant and passes only changed fields to the model",
+  "rechecks a personal %s grant and keeps provider text out of the model",
   async (source) => {
     const scope = {
       id: "routine",
@@ -286,13 +294,22 @@ it.each(["gmail", "calendar"] as const)(
         return { structuredContent: { data } };
       },
     );
+    let optedIn = true;
     let watchState: unknown;
+    let paused = false;
     const deps = {
       prisma: {
+        user: {
+          findUnique: async () => ({
+            micoDefaults: paused
+              ? { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } }
+              : {},
+          }),
+        },
         mcpServer: { findMany: async () => (active ? [server] : []) },
         spaceSettingOverride: { findUnique: async () => null },
         userActionApprovalRule: { findMany: async () => [] },
-        routine: { findFirst: async () => ({ watchState }) },
+        routine: { findFirst: async () => ({ watchState, bot: { micoPreferences: { proactive: { enabled: true, every: "daily", eventSources: optedIn ? [source] : [] } } } }) },
       },
       mcp: { callServerTool },
     } as unknown as Parameters<typeof checkProactiveEventSource>[0];
@@ -310,11 +327,21 @@ it.each(["gmail", "calendar"] as const)(
       review: { keys: next.snapshot?.pending, runId: "run", sources: [source] },
     };
     expect(JSON.stringify(watchState)).not.toContain("subject");
+    optedIn = false;
+    const beforeRevoked = callServerTool.mock.calls.length;
+    expect(await reviewChanges(deps, run)).toBeNull();
+    expect(callServerTool).toHaveBeenCalledTimes(beforeRevoked);
+    optedIn = true;
+    paused = true;
+    const before = callServerTool.mock.calls.length;
+    expect(await reviewChanges(deps, run)).toBeNull();
+    expect(callServerTool).toHaveBeenCalledTimes(before);
+    paused = false;
     callServerTool.mockRejectedValueOnce(new Error("temporary read failure"));
     const review = await reviewChanges(deps, run);
     expect(review?.source).toBe(source);
-    expect(review?.prompt).toContain("new subject");
-    expect(review?.prompt).not.toMatch(/old subject|private body/);
+    expect(review?.prompt).toContain(JSON.stringify({ [source]: 1 }));
+    expect(review?.prompt).not.toMatch(/new subject|old subject|private body/);
     if (source === "calendar") {
       overflow = true;
       const reset = await checkProactiveEventSource(deps, scope, source, next.snapshot, later(400));
@@ -337,11 +364,7 @@ it.each(["gmail", "calendar"] as const)(
     }
     account = "ca_different";
     const rebound = await checkProactiveEventSource(deps, scope, source, next.snapshot, later(20));
-    expect(rebound.event.outcome).toBe("baseline");
-    if (source === "calendar")
-      expect(JSON.stringify(callServerTool.mock.calls.at(-1))).toContain(
-        new Date(+later(19) - 1000).toISOString(),
-      );
+    expect(rebound.event.outcome).toBe("unavailable");
     await expect(reviewChanges(deps, run)).rejects.toThrow("Account changed");
     active = false;
     expect(
@@ -350,16 +373,221 @@ it.each(["gmail", "calendar"] as const)(
   },
 );
 
-describe("private Jarvis looks", () => {
-  function fixture() {
-    const owner = { userId: "owner", spaceId: "space", botId: "bot" };
+it.each(["outlook_mail", "outlook_calendar"] as const)(
+  "checks %s against one assigned account, rereading only changed records",
+  async (source) => {
     const scope = {
-      ...owner,
       id: "routine",
+      userId: "user",
+      spaceId: "space",
+      botId: "bot",
       threadId: "chat",
       watch: null,
       watchState: null,
     };
+    const mail = source === "outlook_mail";
+    const tool = mail ? "OUTLOOK_LIST_MESSAGES" : "OUTLOOK_LIST_EVENTS";
+    const server = {
+      id: "own",
+      name: "Private",
+      revision: 1,
+      secretId: "key",
+      allMicos: false,
+      assignments: [{ allowAllTools: true }],
+    };
+    let account = "ca_work",
+      changed = false,
+      ambiguous = false,
+      invalid = false,
+      revoke = false;
+    const requests: Record<string, unknown>[] = [];
+    const callServerTool = vi.fn(
+      async (
+        _server: unknown,
+        _ctx: unknown,
+        name: string,
+        args: {
+          tools?: { account: string; tool_slug: string; arguments: Record<string, unknown> }[];
+        },
+      ) => {
+        if (name === "COMPOSIO_SEARCH_TOOLS") {
+          const connection = {
+            toolkit: "outlook",
+            has_active_connection: true,
+            connected_account: { id: account },
+          };
+          return {
+            structuredContent: {
+              data: {
+                session: { id: "s" },
+                toolkit_connection_statuses: ambiguous ? [connection, connection] : [connection],
+              },
+            },
+          };
+        }
+        expect(name).toBe("COMPOSIO_MULTI_EXECUTE_TOOL");
+        expect(args.tools).toEqual([{ account, tool_slug: tool, arguments: expect.any(Object) }]);
+        requests.push(args.tools![0]!.arguments);
+        const rows = (changed ? ["new", "old"] : ["old"]).map((id) => ({
+          id,
+          subject: id + " subject",
+          body: "irrelevant body",
+          attachments: ["attachment"],
+          from: { emailAddress: { name: "Sender", address: "secret@example.test" } },
+          receivedDateTime: later(1).toISOString(),
+          lastModifiedDateTime: later(1).toISOString(),
+          start: { dateTime: "2026-12-20T08:15:00", timeZone: "UTC" },
+          changeKey: "1",
+        }));
+        if (revoke) server.revision++;
+        const data = invalid
+          ? { value: [{ subject: "not an event" }] }
+          : mail
+            ? JSON.stringify({ value: rows })
+            : { events: rows };
+        return {
+          structuredContent: { data: { results: [{ tool_slug: tool, response: { data } }] } },
+        };
+      },
+    );
+    let watchState: unknown;
+    const deps = {
+      prisma: {
+        user: { findUnique: async () => ({ micoDefaults: {} }) },
+        mcpServer: { findMany: async () => [server] },
+        spaceSettingOverride: { findUnique: async () => null },
+        userActionApprovalRule: { findMany: async () => [] },
+        routine: { findFirst: async () => ({ watchState, bot: { micoPreferences: { proactive: { enabled: true, every: "daily", eventSources: [source] } } } }) },
+      },
+      mcp: { callServerTool },
+    } as unknown as Parameters<typeof checkProactiveEventSource>[0];
+    const baseline = await checkProactiveEventSource(deps, scope, source, undefined, BASE);
+    expect(baseline.event.outcome).toBe("baseline");
+    expect(requests[0]).toEqual(
+      mail
+        ? {
+            user_id: "me",
+            top: 20,
+            folder: "inbox",
+            filter: "receivedDateTime ge " + new Date(+later(-1) - 1000).toISOString(),
+            orderby: ["receivedDateTime desc"],
+            select: ["id", "receivedDateTime"],
+          }
+        : {
+            user_id: "me",
+            top: 20,
+            timezone: "UTC",
+            orderby: ["lastModifiedDateTime desc"],
+            select: ["id", "lastModifiedDateTime", "isCancelled", "changeKey"],
+          },
+    );
+    changed = true;
+    const next = await checkProactiveEventSource(deps, scope, source, baseline.snapshot, later(1));
+    expect(next.event.outcome).toBe("changed");
+    expect(next.snapshot?.pending).toHaveLength(1);
+    const again = await checkProactiveEventSource(deps, scope, source, next.snapshot, later(2));
+    expect(again.event.outcome).toBe("unchanged");
+    const run = { ...scope, id: "run", routineId: scope.id };
+    watchState = {
+      version: 1,
+      snapshots: { [source]: next.snapshot },
+      recentEvents: [],
+      review: { keys: next.snapshot?.pending, runId: run.id, sources: [source] },
+    };
+    expect(JSON.stringify(watchState)).not.toMatch(/subject|body|ca_work|Sender|@example/);
+    const review = await reviewChanges(deps, run);
+    expect(review?.source).toBe(source);
+    expect(review?.prompt).toContain(JSON.stringify({ [source]: 1 }));
+    expect(review?.prompt).not.toMatch(/new subject|old subject|Sender|irrelevant body|attachment|@example/);
+    if (!mail) expect(review?.prompt).toContain("2026-12-20T08:15:00.000Z");
+    expect(requests.at(-1)?.select).toEqual(
+      mail
+        ? ["id", "receivedDateTime", "subject"]
+        : ["id", "lastModifiedDateTime", "isCancelled", "changeKey", "subject", "start"],
+    );
+    account = "ca_other";
+    await expect(reviewChanges(deps, run)).rejects.toThrow("Account changed");
+    ambiguous = true;
+    const check = () => checkProactiveEventSource(deps, scope, source, next.snapshot, later(3));
+    expect((await check()).event.outcome).toBe("unavailable");
+    expect(requests).toHaveLength(4);
+    ambiguous = false;
+    expect((await check()).event.outcome).toBe("unavailable");
+    account = "ca_work";
+    invalid = true;
+    expect((await check()).event.outcome).toBe("unavailable");
+    invalid = false;
+    revoke = true;
+    expect((await check()).event.outcome).toBe("unavailable");
+  },
+);
+
+
+it("pins simultaneous Gmail and Outlook mailboxes, including sibling accounts on one grant", async () => {
+  const scope = { id: "routine", spaceId: "space", userId: "owner", botId: "mico", threadId: "chat", watch: null, watchState: null };
+  const server = { id: "assigned", name: "Personal", revision: 1, allMicos: true, assignments: [] };
+  let outlookRefs = ["ca_office", "ca_team"];
+  let changed = false;
+  let denied = false;
+  const calls: string[] = [];
+  const deps = {
+    prisma: {
+      mcpServer: { findMany: async () => [server] },
+      spaceSettingOverride: { findUnique: async () => null },
+      userActionApprovalRule: { findMany: async () => denied ? [{ effect: "require_approval", matchKind: "tool", matchValue: "OUTLOOK_LIST_MESSAGES" }] : [] },
+    },
+    mcp: { callServerTool: async (_server: unknown, _ctx: unknown, name: string, args: {
+      queries?: {use_case: string}[]; tools?: {tool_slug: string; account: string}[];
+    }) => {
+      if (name === "COMPOSIO_SEARCH_TOOLS") {
+        const gmail = args.queries![0]!.use_case.startsWith("GMAIL");
+        return { structuredContent: { data: { session: { id: "session" }, toolkit_connection_statuses:
+          (gmail ? ["ca_personal", "ca_second"] : outlookRefs).map(id => ({
+            toolkit: gmail ? "gmail" : "outlook", has_active_connection: true, connected_account: { id, name: id.slice(3) },
+          })) } } };
+      }
+      const { tool_slug, account } = args.tools![0]!;
+      calls.push(account);
+      const ids = changed && account !== "ca_second" ? ["same-id", "old"] : ["old"];
+      const data = tool_slug.startsWith("GMAIL") ? mailbox(...ids).data : {
+        value: ids.map(id => ({ id, receivedDateTime: later(3).toISOString() })),
+      };
+      return { structuredContent: { data: { results: [{ tool_slug, response: { data } }] } } };
+    } },
+  } as unknown as Parameters<typeof checkProactiveEventSource>[0];
+  const all = (await Promise.all((["gmail", "outlook_mail"] as const).map(source => proactiveAccountOptions(deps, scope, source)))).flat();
+  expect(all.map(option => option.label)).toEqual(["personal", "second", "office", "team"]);
+  expect(calls).toEqual([]);
+  const legacy = await checkProactiveEventSource(deps, scope, "gmail", undefined, BASE);
+  expect(legacy.event.outcome).toBe("unavailable");
+  expect(calls).toEqual([]);
+  const selected = all.filter(row => row.label !== "team");
+  const targets = eventTargets({ enabled: true, every: "daily", eventAccounts: selected });
+  expect(new Set(targets.map(targetKey)).size).toBe(3);
+  const baseline = await Promise.all(targets.map(({source, accountId}) =>
+    checkProactiveEventSource(deps, scope, source, undefined, BASE, undefined, accountId)));
+  expect(baseline.map(result => result.event.outcome)).toEqual(["baseline", "baseline", "baseline"]);
+  changed = true;
+  const poll = (index: number) => checkProactiveEventSource(deps, scope, targets[index]!.source,
+    baseline[index]!.snapshot, later(3), undefined, targets[index]!.accountId);
+  expect((await Promise.all(targets.map((_, i) => poll(i)))).map(result => result.event.outcome)).toEqual(["changed", "unchanged", "changed"]);
+  expect(calls).not.toContain("ca_team");
+  const executed = calls.length;
+  outlookRefs = ["ca_team"];
+  expect((await poll(2)).event.outcome).toBe("unavailable");
+  outlookRefs = ["ca_office", "ca_team"];
+  denied = true;
+  expect((await poll(2)).event.outcome).toBe("unavailable");
+  expect(calls).toHaveLength(executed);
+  expect((await poll(0)).event.outcome).toBe("changed");
+  server.revision++;
+  expect((await poll(0)).event.outcome).toBe("unavailable");
+});
+
+describe("private Jarvis looks", () => {
+  function fixture() {
+    const owner = { userId: "owner", spaceId: "space", botId: "bot" };
+    const scope = { ...owner, id: "routine", threadId: "chat", watch: null, watchState: null };
     const server = {
       id: "personal",
       slug: "jarvis",
@@ -437,6 +665,7 @@ describe("private Jarvis looks", () => {
       },
     );
     const db = {
+      user: { findUnique: async () => ({ micoDefaults: {} }) },
       mcpServer: { findMany: async () => servers },
       spaceSettingOverride: { findUnique: async () => null },
       userActionApprovalRule: { findMany: async () => rules },
@@ -451,6 +680,7 @@ describe("private Jarvis looks", () => {
           id: "routine",
           active: true,
           timezone: "UTC",
+          bot: { micoPreferences: prefs },
           watchState,
         }),
         update: async () => {},
@@ -704,6 +934,7 @@ describe("private Jarvis looks", () => {
       f.owner,
       {},
       f.base,
+      undefined,
       f.deps.mcp,
     );
     expect(state?.jarvisAvailable).toEqual(["jmail"]);

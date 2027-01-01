@@ -1,10 +1,11 @@
 import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import {
   MicoOverrides,
-  type ProactiveEventSource,
-  type JarvisSource,
-  type ProactiveFrequency,
+  PROACTIVE_EVENT_SOURCE_LIMIT,
+  PROACTIVE_EVENT_ACCOUNT_LIMIT,
+  ProactiveEventSource,
   type ProactiveLookState,
+  type ProactiveLookUpdate,
   type ProactiveSetting,
 } from "@mycellios/contracts";
 import {
@@ -31,8 +32,11 @@ import {
 } from "@mycellios/core";
 import { Prisma, withTransactionRetry, type PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { automaticReviewsEnabled, existingReviews, privateMain } from "./assistance-store.js";
+import { proactiveEventAccount, proactiveAccountOptions, eventTargets, lookTargets, targetKey } from "./proactive-event-check.js";
+import type { ReaderDeps } from "./assistance-sources.js";
+import { parseProactiveEventState, resetProactiveBaselines, PROACTIVE_EVENT_INTERVAL_MS } from "./proactive-event-state.js";
 import { discoverJarvis, jarvisAccess, matchesPin, type JarvisDirectory } from "./proactive-jarvis.js";
-import { parseProactiveEventState, PROACTIVE_EVENT_INTERVAL_MS } from "./proactive-event-state.js";
 import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.js";
 
 type Scope = { spaceId: string; botId: string; userId: string };
@@ -48,7 +52,11 @@ type Env = Record<string, string | undefined>;
 async function withProactiveRecord<T>(
   prisma: PrismaClient,
   scope: Scope,
-  decide: (current: ProactiveSetting | null, tx: Tx) => Promise<{ next?: ProactiveSetting | null; result: T }>,
+  decide: (
+    current: ProactiveSetting | null,
+    tx: Tx,
+    preferences: MicoOverrides,
+  ) => Promise<{ next?: ProactiveSetting | null; result: T }>,
 ): Promise<{ result: T } | "missing" | "unreadable"> {
   return withTransactionRetry(() => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM bots WHERE id = ${scope.botId} FOR UPDATE`;
@@ -60,7 +68,7 @@ async function withProactiveRecord<T>(
     const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
     if (!parsed.success) return "unreadable" as const;
     const { proactive: _old, ...rest } = parsed.data;
-    const { next, result } = await decide(parsed.data.proactive ?? null, tx);
+    const { next, result } = await decide(parsed.data.proactive ?? null, tx, parsed.data);
     if (next !== undefined) {
       await tx.bot.update({
         where: { id: scope.botId },
@@ -71,7 +79,18 @@ async function withProactiveRecord<T>(
   }));
 }
 
-const hasSources = (setting?: ProactiveSetting) => Boolean(setting?.eventSources?.length || setting?.jarvisSources?.length);
+const hasSources = (setting: ProactiveSetting) => Boolean(setting.eventSources?.length || setting.eventAccounts?.length || setting.jarvisSources?.length);
+function failedCreation(setting: ProactiveSetting): ProactiveSetting {
+  const next = { ...setting, enabled: false };
+  if (next.eventsOnly) {
+    next.eventSources = [];
+    if (next.eventAccounts) next.eventAccounts = [];
+    if (next.jarvisSources) next.jarvisSources = [];
+    delete next.jarvisGrant;
+  }
+  return next;
+}
+
 const tidyFocus = (value: string | undefined) => value?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
 
 export type ProactiveUpdateResult =
@@ -89,20 +108,28 @@ export type ProactiveUpdateResult =
 export async function updateProactiveLook(
   deps: ScheduleToolDeps & { mcp?: JarvisDirectory },
   scope: Scope,
-  patch: {
-    enabled?: boolean;
-    every?: ProactiveFrequency;
-    focus?: string;
-    eventSources?: ProactiveEventSource[];
-    jarvisSources?: JarvisSource[];
-    eventFilter?: string;
-  },
+  patch: Omit<ProactiveLookUpdate, "botId">,
   env: Env = process.env,
   now: Date = new Date(),
+  readers?: ReaderDeps,
 ): Promise<ProactiveUpdateResult> {
   const prisma = deps.prisma;
   // Without the operator switch the only change allowed is turning a look off.
-  if (!proactiveLooksEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
+  if (!proactiveLooksEnabled(env) && patch.enabled !== false && patch.watch?.enabled !== false)
+    return { ok: false, code: "off" };
+  let optedAccount: Awaited<ReturnType<typeof proactiveAccountOptions>>[number] | undefined;
+  if (patch.watch?.enabled && patch.watch.accountId) {
+    const { botId, userId, spaceId } = scope;
+    const bot = await prisma.bot.findFirst({
+      where: { id: botId, userId, spaceId, archivedAt: null, thread: { is: { ...privateMain, userId, spaceId } } },
+      select: { id: true },
+    });
+    if (!bot) return { ok: false, code: "not_found" };
+    if (!await automaticReviewsEnabled(prisma, userId)) return { ok: false, code: "busy" };
+    const options = await proactiveAccountOptions({ prisma, ...readers }, scope, patch.watch.source, patch.watch.accountId);
+    optedAccount = options.find(row => row.accountId === patch.watch!.accountId);
+    if (!optedAccount) return { ok: false, code: "busy" };
+  }
   const directory = patch.jarvisSources?.length
     ? await discoverJarvis(prisma, scope, deps.mcp).catch(() => null)
     : null;
@@ -112,25 +139,97 @@ export async function updateProactiveLook(
     | { action: "none" }
     | { action: "busy" }
     | { action: "unavailable" }
-  >(prisma, scope, async (current, tx) => {
+  >(prisma, scope, async (current, tx, preferences) => {
     const base: ProactiveSetting = current ?? { enabled: false, every: PROACTIVE_LOOK_DEFAULT_EVERY };
     const setting: ProactiveSetting = { ...base };
+    const routine = await tx.routine.findFirst({
+      where: {
+        spaceId: scope.spaceId,
+        userId: scope.userId,
+        botId: scope.botId,
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+        createdByTokenId: null,
+      },
+      select: { id: true, active: true, timezone: true, nextRunAt: true, watchState: true },
+    });
+    let enabled = patch.enabled;
+    // A first source may start event checks, never a general timer or a paused schedule.
+    const first = (!current && !routine) || (base.eventsOnly && !hasSources(base) && !base.enabled && !base.pausedReason);
+    async function canReadPrivateChat() {
+      const { botId, userId, spaceId } = scope;
+      if (!(await automaticReviewsEnabled(tx, userId))) return false;
+      const bot = await tx.bot.findFirst({
+        where: { id: botId, userId, spaceId, archivedAt: null, thread: { is: { ...privateMain, userId, spaceId } } },
+        select: { id: true },
+      });
+      return Boolean(bot);
+    }
+    async function canAddSources(sources: ProactiveEventSource[], accountId?: string) {
+      return (await canReadPrivateChat()) && (await Promise.all(sources.map(source => proactiveEventAccount(tx, scope, source, accountId)))).every(Boolean);
+    }
+    if (patch.watch) {
+      const { source, accountId } = patch.watch;
+      const accounts = base.eventAccounts ?? [];
+      const sources = new Set(base.eventSources);
+      const selected = accountId ? accounts.some(row => row.source === source && row.accountId === accountId) : sources.has(source) || (!patch.watch.legacyOnly && accounts.some(row => row.source === source));
+      if (selected === patch.watch.enabled)
+        return { result: { action: "none" as const } };
+      if (patch.watch.enabled) {
+        // Never resume an older, paused or deleted schedule when adding one source.
+        if ((!first && (!base.enabled || !routine?.active || base.pausedReason)) ||
+            (accountId ? accounts.length >= PROACTIVE_EVENT_ACCOUNT_LIMIT : sources.size >= PROACTIVE_EVENT_SOURCE_LIMIT) || !(await canAddSources([source], accountId))) return { result: { action: "busy" as const } };
+        if (first) {
+          setting.eventsOnly = true;
+          enabled = true;
+        }
+        if (accountId && optedAccount) {
+          setting.eventAccounts = [...accounts, { source, accountId }];
+          if (sources.has(source)) {
+            const state = parseProactiveEventState(routine?.watchState);
+            const pin = state.snapshots[source]?.account ?? state.legacyPins?.[source];
+            const same = pin ? pin === optedAccount.legacyAccount :
+              optedAccount.uniqueOnGrant && (await proactiveEventAccount(tx, scope, source))?.hash === optedAccount.legacyGrant;
+            if (same) sources.delete(source);
+          }
+        } else sources.add(source);
+      } else if (accountId) {
+        setting.eventAccounts = accounts.filter(row => row.source !== source || row.accountId !== accountId);
+      } else {
+        if (!patch.watch.legacyOnly && setting.eventAccounts) setting.eventAccounts = accounts.filter(row => row.source !== source);
+        sources.delete(source);
+      }
+      setting.eventSources = [...sources].sort();
+    }
     if (patch.every) setting.every = patch.every;
     if (patch.focus !== undefined) {
       const focus = tidyFocus(patch.focus);
       if (focus) setting.focus = focus;
       else delete setting.focus;
     }
-    if (patch.eventSources !== undefined) setting.eventSources = [...new Set(patch.eventSources)].sort();
+    if (patch.eventSources !== undefined) {
+      const previous = new Set(eventTargets(base).map(row => row.source));
+      const added = patch.eventSources.filter(source => !previous.has(source));
+      if (added.length && !(await canAddSources(added))) return { result: { action: "busy" as const } };
+      setting.eventSources = [...new Set(patch.eventSources.filter(source => base.eventSources?.includes(source) || added.includes(source)))].sort();
+      if (setting.eventAccounts) setting.eventAccounts = setting.eventAccounts.filter(row => patch.eventSources!.includes(row.source));
+    }
     if (patch.jarvisSources !== undefined) {
       setting.jarvisSources = [...new Set(patch.jarvisSources)].sort();
       if (!setting.jarvisSources.length) delete setting.jarvisGrant;
       else if (setting.jarvisSources.some(source => !current?.jarvisSources?.includes(source))) {
         const access = await jarvisAccess(tx, scope);
-        if (!access || (current?.jarvisSources?.length && !matchesPin(access, current.jarvisGrant)) ||
+        if (!(await canReadPrivateChat()) || !access || (current?.jarvisSources?.length && !matchesPin(access, current.jarvisGrant)) ||
           !directory || !matchesPin(access, directory.pin) ||
           !setting.jarvisSources.every(source => access.available.includes(source) && directory.available.includes(source))) {
           return { result: { action: "unavailable" as const } };
+        }
+        if (enabled === undefined) {
+          if (first) {
+            setting.eventsOnly = true;
+            enabled = true;
+          } else if (!base.enabled || !routine?.active || base.pausedReason) {
+            return { result: { action: "busy" as const } };
+          }
         }
         setting.jarvisGrant = access.pin;
       }
@@ -140,20 +239,31 @@ export async function updateProactiveLook(
       if (filter) setting.eventFilter = filter;
       else delete setting.eventFilter;
     }
-    if (patch.enabled === true) {
+    // Older clients can clear sources too. Never fall back to a general timer.
+    if (setting.eventsOnly && !hasSources(setting)) enabled = false;
+    if (enabled === true) {
       // Turning it on is the person's explicit action: a pause ends and earlier looks stop counting.
       setting.enabled = true;
       delete setting.pausedReason;
       setting.since = now.toISOString();
-    } else if (patch.enabled === false) {
+    } else if (enabled === false) {
       setting.enabled = false;
       delete setting.pausedReason;
     }
-    const routine = await tx.routine.findFirst({
-      where: { spaceId: scope.spaceId, userId: scope.userId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
-      select: { id: true, active: true, timezone: true, nextRunAt: true },
-    });
-    if (patch.enabled === true && !routine) {
+    // A group action uses an earlier list. Never reset a Mico that was
+    // paused, configured or removed while that list was on screen.
+    if (patch.onlyIfNew) {
+      const { userId, spaceId, botId } = scope;
+      if (current || routine || preferences.openLoops?.enabled === false || !await tx.bot.findFirst({
+        where: {
+          id: botId, userId, spaceId, archivedAt: null,
+          thread: { is: { ...privateMain, userId, spaceId } },
+          routines: { none: existingReviews(scope) },
+        },
+        select: { id: true },
+      })) return { result: { action: "busy" as const } };
+    }
+    if (enabled === true && !routine) {
       const claimedAt = current?.creatingAt ? Date.parse(current.creatingAt) : Number.NaN;
       if (Number.isFinite(claimedAt) && now.getTime() - claimedAt < PROACTIVE_LOOK_CLAIM_TTL_MS) {
         return { result: { action: "busy" as const } };
@@ -163,11 +273,30 @@ export async function updateProactiveLook(
     }
     if (!routine) return { next: setting, result: { action: "none" as const } };
 
-    const active = patch.enabled ?? routine.active;
+    const active = enabled ?? routine.active;
     const cron = proactiveLookCron(setting.every);
-    const resetEvents = patch.enabled !== undefined || current?.eventFilter !== setting.eventFilter ||
+    const resetEvents =
+      enabled !== undefined ||
+      current?.eventFilter !== setting.eventFilter ||
       JSON.stringify(current?.jarvisSources ?? []) !== JSON.stringify(setting.jarvisSources ?? []) ||
-      JSON.stringify(current?.eventSources ?? []) !== JSON.stringify(setting.eventSources ?? []);
+      JSON.stringify(current?.eventSources ?? []) !== JSON.stringify(setting.eventSources ?? []) ||
+      JSON.stringify(base.eventAccounts ?? []) !== JSON.stringify(setting.eventAccounts ?? []);
+    const keepState = resetEvents && enabled === undefined && current?.eventFilter === setting.eventFilter;
+    const state = parseProactiveEventState(routine.watchState);
+    if (optedAccount && !setting.eventSources?.includes(optedAccount.source)) {
+      const legacy = state.snapshots[optedAccount.source];
+      if (legacy?.account === optedAccount.legacyAccount && legacy.grant === optedAccount.legacyGrant) {
+        state.snapshots[targetKey(optedAccount)] = { ...legacy, grant: optedAccount.accountId, account: optedAccount.accountId.slice(64) };
+      }
+    }
+    if (keepState) {
+      const allowed = new Set(lookTargets(setting).map(targetKey));
+      for (const source of Object.keys(state.legacyPins ?? {})) if (!allowed.has(source)) delete state.legacyPins![source];
+      for (const key of Object.keys(state.snapshots)) if (!allowed.has(key)) delete state.snapshots[key];
+      const reviewed = state.review?.targets ?? state.review?.sources.map(source => ({ source })) ?? [];
+      if (reviewed.some(target => !allowed.has(targetKey(target)))) delete state.review;
+    }
+    const reset = resetProactiveBaselines(state, setting.eventSources ?? []);
     let nextRunAt: Date | null = null;
     if (active) {
       const cronAt = nextCronDate(cron, now, routine.timezone);
@@ -187,8 +316,8 @@ export async function updateProactiveLook(
         active,
         nextRunAt,
         ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
-        ...(resetEvents ? { watchState: Prisma.DbNull } : {}),
-        ...(patch.enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
+        ...(resetEvents ? { watchState: keepState ? state as Prisma.InputJsonValue : reset.legacyPins ? { ...reset, recentEvents: [] } : Prisma.DbNull } : {}),
+        ...(enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
       },
     });
     return { next: setting, result: { action: "update" as const, routineId: routine.id, nextRunAt } };
@@ -238,7 +367,7 @@ export async function updateProactiveLook(
       await withProactiveRecord(prisma, scope, async (current) => {
         if (!current || current.creatingAt !== outcome.setting.creatingAt) return { result: null };
         const { creatingAt: _claim, ...rest } = current;
-        return { next: { ...rest, enabled: false }, result: null };
+        return { next: failedCreation(rest), result: null };
       });
       getLogger().warn("proactive_look.not_created", { reason: String(created.error).slice(0, 200) });
       return { ok: false, code: "failed", message: String(created.error).slice(0, 200) };
@@ -249,7 +378,11 @@ export async function updateProactiveLook(
       const row = await tx.routine.findFirst({
         where: { ...scope, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
       });
-      if (!row) return { next: { ...rest, enabled: false }, result: null };
+      if (!row)
+        return {
+          next: failedCreation(rest),
+          result: null,
+        };
       const cron = proactiveLookCron(rest.every);
       const cronAt = nextCronDate(cron, now, row.timezone);
       const nextRunAt = !rest.enabled ? null : rest.jarvisSources?.length ? now : hasSources(rest)
@@ -303,12 +436,30 @@ export async function countScheduledLooks(prisma: Pick<PrismaClient, "run">, rou
   return rows.filter((row) => !(row.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX)).length;
 }
 
+// Only local grant metadata. Never ask a provider for data to render Settings.
+async function eventSourceOptions(
+  prisma: PrismaClient,
+  scope: Scope,
+): Promise<ProactiveEventSource[]> {
+  const [gmail, calendar, outlook] = await Promise.all(
+    (["gmail", "calendar", "outlook_mail"] as const).map((source) =>
+      proactiveEventAccount(prisma, scope, source).catch(() => null),
+    ),
+  );
+  const options: ProactiveEventSource[] = [];
+  if (gmail) options.push("gmail");
+  if (calendar) options.push("calendar");
+  if (outlook) options.push("outlook_mail", "outlook_calendar");
+  return options;
+}
+
 /** What the settings screen shows for one Mico. Reads only; unreadable preferences are reported, never rewritten. */
 export async function proactiveLookStatus(
   prisma: PrismaClient,
   scope: Scope,
   env: Env = process.env,
   now: Date = new Date(),
+  readers?: ReaderDeps,
   mcp?: JarvisDirectory,
 ): Promise<ProactiveLookState | null> {
   const bot = await prisma.bot.findFirst({
@@ -326,25 +477,48 @@ export async function proactiveLookStatus(
     ? await discoverJarvis(prisma, scope, mcp, setting?.jarvisGrant).catch(() => null)
     : null;
   const looksToday = routine ? await countScheduledLooks(prisma, routine.id, now) : 0;
+  const selected = setting?.eventAccounts ?? [];
+  const choices = readers && parsed.success && proactiveLooksEnabled(env)
+    ? (await Promise.all(ProactiveEventSource.options.map(source =>
+        proactiveAccountOptions({ prisma, ...readers }, scope, source).catch(() => [])))).flat()
+    : [];
+  const labels = new Map<string, number>();
+  for (const row of choices) {
+    const key = row.source + ":" + row.label;
+    labels.set(key, (labels.get(key) ?? 0) + 1);
+  }
+  const accountOptions = choices.map(row => ({ source: row.source, accountId: row.accountId,
+    label: labels.get(row.source + ":" + row.label)! > 1 ? row.label + " · " + row.accountId.slice(-8) : row.label, available: true,
+    checked: selected.some(item => targetKey(item) === targetKey(row)) }));
+  for (const row of selected) {
+    if (!choices.some(item => targetKey(item) === targetKey(row))) accountOptions.push({ ...row, checked: true, available: false, label: row.accountId.slice(-8) });
+  }
   return {
     available: proactiveLooksEnabled(env),
     // The person's switch is on only while its routine exists and runs: deleting it stays final.
     enabled: Boolean(setting?.enabled && routine?.active && !setting.pausedReason),
     every: setting?.every ?? PROACTIVE_LOOK_DEFAULT_EVERY,
     focus: setting?.focus ?? "",
-    eventSources: setting?.eventSources ?? [],
+    eventSources: setting ? [...new Set(eventTargets(setting).map(row => row.source))] : [],
+    ...(readers ? { legacySources: setting?.eventSources ?? [] } : {}),
+    supportedEventSources: [...ProactiveEventSource.options],
+    eventsOnly: !!setting?.eventsOnly,
+    ...(readers || selected.length ? { accountOptions } : {}),
+    sourceOptions:
+      proactiveLooksEnabled(env) && parsed.success ? await eventSourceOptions(prisma, scope) : [],
     jarvisSources: setting?.jarvisSources ?? [],
     jarvisAvailable: access?.available ?? [],
     ...(access ? { jarvisName: access.server.name } : {}),
     ...(setting?.eventFilter !== undefined ? { eventFilter: setting.eventFilter } : {}),
-    ...(hasSources(setting) && routine
+    ...(setting && hasSources(setting) && routine
       ? { recentEvents: parseProactiveEventState(routine.watchState).recentEvents }
       : {}),
     pausedReason: setting?.pausedReason ?? null,
     looksToday,
     dailyLimit: proactiveLooksPerDay(env),
     routineId: routine?.id ?? null,
-    nextRunAt: routine?.active && setting?.enabled && routine.nextRunAt
+    ...(routine?.timezone ? { timezone: routine.timezone } : {}),
+    nextRunAt: routine?.active && setting?.enabled && !setting.eventsOnly && routine.nextRunAt
       ? (hasSources(setting)
           ? nextCronDate(proactiveLookCron(setting.every), new Date(Math.max(now.getTime(), routine.nextRunAt.getTime() - 1)), routine.timezone)
           : routine.nextRunAt).toISOString()
@@ -364,12 +538,14 @@ export async function evaluateScheduledLook(
   micoPreferences: unknown,
   env: Env = process.env,
   now: Date = new Date(),
+  trigger: "timer" | "event" = "timer",
 ): Promise<ProactiveLookGate> {
   const switchOn = proactiveLooksEnabled(env);
   const parsed = micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(micoPreferences);
   const setting = parsed.success ? parsed.data.proactive : undefined;
   if (!switchOn) return { run: false, reason: "off" };
-  if (!setting?.enabled || setting.pausedReason) return { run: false, reason: "paused" };
+  if (!setting?.enabled || setting.pausedReason || (setting.eventsOnly && trigger !== "event"))
+    return { run: false, reason: "paused" };
   const since = setting.since ? new Date(setting.since) : null;
   const sinceValid = since !== null && Number.isFinite(since.getTime()) ? since : null;
   const [looksInWindow, lastMessage] = await Promise.all([

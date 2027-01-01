@@ -93,7 +93,10 @@ async function failRun(scenario: Scenario) {
   const prisma = {
     botSkillPin: { findMany: vi.fn(async () => []) },
 
-    user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
+    user: {
+      findUniqueOrThrow: async () => ({ micoDefaults: {} }),
+      findUnique: vi.fn(async () => ({ micoDefaults: {}, automaticModel: false })),
+    },
     run: {
       findMany: vi.fn(async () => []),
 

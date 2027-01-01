@@ -396,8 +396,10 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
         SELECT payload->>'notice' AS notice FROM events
         WHERE "runId" = r.id AND "threadId" = r."threadId" AND "spaceId" = r."spaceId" AND "botId" = r."botId"
           AND type = 'run.completed' AND payload->>'notice' IN (
-            'look:now:mico', 'look:now:gmail', 'look:now:calendar', 'look:now:jmail', 'look:now:jchat', 'look:now:multiple',
-            'look:today:mico', 'look:today:gmail', 'look:today:calendar', 'look:today:jmail', 'look:today:jchat', 'look:today:multiple'
+            'look:now:mico', 'look:now:gmail', 'look:now:calendar', 'look:now:multiple',
+            'look:now:jmail', 'look:now:jchat', 'look:now:outlook_mail', 'look:now:outlook_calendar',
+            'look:today:jmail', 'look:today:jchat', 'look:today:outlook_mail', 'look:today:outlook_calendar',
+            'look:today:mico', 'look:today:gmail', 'look:today:calendar', 'look:today:multiple'
           )
         ORDER BY seq DESC LIMIT 1
       ) e ON true
@@ -426,7 +428,7 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
     return [{
       key: `look:${run.id}`, kind: "raised_look", botId: run.botId, count: 1, since: run.updatedAt, threadId,
       detail: null, urgentLook: run.notice?.startsWith("look:now:"),
-      ...(source === "gmail" || source === "calendar" || source === "jmail" || source === "jchat" || source === "multiple" ? { source } : {}),
+      ...(source === "gmail" || source === "calendar" || source === "jmail" || source === "jchat" || source === "outlook_mail" || source === "outlook_calendar" || source === "multiple" ? { source } : {}),
     }];
   });
   return { found, truncated };

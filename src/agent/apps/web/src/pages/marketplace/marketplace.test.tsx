@@ -184,6 +184,36 @@ it("shows saved skills once and opens their real content and version history", a
   expect(api.history).toHaveBeenCalledWith({ skillId: "skill-a" });
   expect(host.querySelector("textarea")!.value).toBe(skill.content);
 });
+it("opens the two review skills for the selected Mico without installing or pinning either", async () => {
+  const saved = { ...skill, name: "Revisar respuestas" };
+  api.list.mockResolvedValue([saved]);
+  api.get.mockResolvedValue(saved);
+  await show(
+    <SkillsMarketplace bots={[bot]} activeBotId={bot.id} />,
+    "/?market=skills&suggest=proactivity",
+  );
+  expect([...host.querySelectorAll("strong")].map((el) => el.textContent)).toEqual([
+    "Revisar respuestas",
+    "Preparar reuniones",
+  ]);
+  await click("Open");
+  expect(host.querySelector("select")?.value).toBe(bot.id);
+  expect(api.create).not.toHaveBeenCalled();
+  expect(api.pin).not.toHaveBeenCalled();
+});
+
+it("opens a read-only review recipe as a draft before adding to the Space", async () => {
+  await show(<SkillsMarketplace bots={[bot]} />, "/?market=skills&suggest=proactivity");
+  expect(host.textContent).not.toContain("Your skills");
+  const row = [...host.querySelectorAll('[data-testid="review-skill"]')].find((entry) =>
+    entry.textContent?.includes("Preparar reuniones"),
+  );
+  await act(async () => row!.querySelector("button")!.click());
+  expect(host.querySelector("textarea")?.value).toContain("No envíes invitaciones");
+  expect(api.create).not.toHaveBeenCalled();
+  expect(api.pin).not.toHaveBeenCalled();
+});
+
 it("opens the skill a learned-skill note links to", async () => {
   await show(<SkillsMarketplace bots={[bot]} />, "/?view=marketplace&market=skills&skill=skill-a");
   await tick();

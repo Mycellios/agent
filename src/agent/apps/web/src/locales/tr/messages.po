@@ -3993,7 +3993,7 @@ msgstr "API anahtarını yapıştır, sonra yeniden test et."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Paused"
-msgstr ""
+msgstr "Duraklatıldı"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Pending"
@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "Salt okunur"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9280,6 +9280,219 @@ msgstr "E-postadaki yeniliği inceleyin"
 msgid "Check a calendar update"
 msgstr "Takvimdeki değişikliği inceleyin"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "Uygulama bağla"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "Tek bir etkin hesap doğrulanamadı. Bağlantıyı kontrol edip sayfayı yenileyin."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "Sohbet takibi"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "Sohbet takibi duraklatıldı."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "Her Mico kendi özel sohbetini takip eder."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "Yalnızca ana Mico kendi sohbetlerini takip eder."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "Değiştirdiğinizde geri bildirimler silinir ve posta kutusu erişimi kaldırılır."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "Özel öneriler ve taslaklar için bir Mico seçin."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "Diğer Mico’ları dahil et"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "Harcama sınırı ortaktır. Postalar ve taslaklar ana Mico’da kalır."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} Kredi"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "Diğer takipler"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "Örneğin yarınki toplantıların saat değişiklikleri"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google Takvim"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "Sonraki kontrol · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "Yalnızca izin verilen kaynakları okur. Her kontrol Kredi harcayabilir."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "Zamanlama ve odak"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "Yanıtlar, taslaklar ve GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "Bu Mico için yanıtları ve zamanlanmış kontrolleri etkinleştirip Gmail veya GitHub’ı bağlayın."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "Etkin hesap yalnızca yanıtları, gönderilen iletileri veya bağlantılı çekme isteklerini okumak için kullanılır. Hiçbir şey gönderilmez."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "{count} Mico’dan {started} tanesi için günlük kontroller açıldı."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "Tüm uygulamalar"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "Kontrol planlamak için bir Mico oluşturun."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "Otomasyon"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "{count} Mico için günlük kontrol ayarla"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "Her Mico saat 08:00’de izin verilen kaynakları kontrol eder. Bu işlem Kredi harcayabilir. Mevcut programlar, duraklatmalar ve etkinlik kontrolleri korunur."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "Günlük kontrolleri aç"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "Bu Mico’ları ayrı ayrı kontrol edin"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "Yalnızca kontrol edilecek bir şey varsa Kredi harcar."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "Kontroller ve hatırlatmalar"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "Bildirim saatleri"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "En fazla dört kaynak seçin."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mail"
+msgstr "E-posta"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Sources"
+msgstr "Kaynaklar"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "Otomatik takip"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Mico’larınız özel sohbetlerde son tarihleri ve bekleyen yanıtları fark eder."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "Bağlantılar"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "Bağlantılar yüklenemedi."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "Değişiklikler kaydedilemedi. Tekrar deneyin."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "Başlamak için bir Mico oluşturun."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "Planlı kontroller"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "En fazla dört kaynak seçin. Değişiklikleri incelemek Kredi harcayabilir."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "Değişiklikler"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Mico’nuz veya modeliniz değişti. Devam etmek için seçiminizi onaylayın."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "Kapalı"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "Saat dilimi"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "Özel takipler"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "Bu Mico için bildirimler duraklatıldı."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "Seçimi temizle"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "Bekleyenler"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "Bu özel sohbetten önerilere izin verin. Bildirim tercihleriniz geçerlidir. Hiçbir şey gönderilmez."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "Bağlantı kesildiğinde geri bildirimler ve bağlı izinler kaldırılır. Sohbetleriniz korunur."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "Ses"
@@ -9490,8 +9703,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Mico’larınız için talimatları ve tercihleri belirleyin."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Mico’larınızın neleri takip edeceğini ve ne kadar harcayabileceğini seçin."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "Takipleri, bağlı hesapları ve bildirimleri yönetin."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

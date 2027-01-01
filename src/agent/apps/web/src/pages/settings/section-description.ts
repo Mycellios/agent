@@ -15,7 +15,7 @@ export function useSettingsDescription(section: SettingsSection): string {
     case "agents":
       return t`Set instructions and preferences for your Micos.`;
     case "proactivity":
-      return t`Choose what your Micos follow up on and how much they can spend.`;
+      return t`Manage follow-ups, connected accounts and alerts.`;
     case "models":
       return t`Choose how to select a model and connect your providers.`;
     case "memory":

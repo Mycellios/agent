@@ -189,20 +189,21 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     }
   });
 
-  it("keeps urgent and later looks separately with only routing metadata", async () => {
+  it.each([["gmail", "calendar"], ["outlook_mail", "outlook_calendar"]])(
+    "keeps urgent %s and later %s looks separately with only routing metadata", async (urgent, today) => {
     const me = await provision();
     const { spaceId, botId, threadId, userId } = me;
     const routine = await system.routine.create({ data: {
       spaceId, botId, userId, name: "Check", prompt: "look", crons: [], createdByTokenName: PROACTIVE_LOOK_SOURCE,
     } });
-    for (const [seq, notice] of ["look:now:gmail", "look:today:calendar"].entries()) {
+    for (const [seq, notice] of ["look:now:" + urgent, "look:today:" + today].entries()) {
       const result = await run(me, threadId, { status: "completed", trigger: "routine", routineId: routine.id,
         createdAt: ago((3 - seq) * HOUR), updatedAt: ago((3 - seq) * HOUR) });
       await system.event.create({ data: { spaceId, botId, threadId, seq: 200 + seq, runId: result.id,
         type: "run.completed", payload: { notice, lookFingerprint: "private" } } });
     }
     const { items } = await list(me);
-    expect(items.map(row => [row.level, row.source, row.detail])).toEqual([["now", "gmail", null], ["today", "calendar", null]]);
+    expect(items.map(row => [row.level, row.source, row.detail])).toEqual([["now", urgent, null], ["today", today, null]]);
     expect(JSON.stringify(items)).not.toContain("private");
   });
 

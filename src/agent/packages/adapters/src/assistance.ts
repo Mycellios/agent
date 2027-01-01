@@ -1,10 +1,14 @@
+import { pinKey, planHistory } from "./plan-history.js";
+import { meetingFeedback } from "./proactive-meetings.js";
 import { currentConflict } from "./assistance-conflict.js";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { z } from "zod";
 import { followUpJob, type JobPublisher, type NotificationProvider } from "@mycellios/adapter-kit";
 import {
+  followUpList,
   DEFAULT_FOLLOW_UP_SETTINGS,
   DEFAULT_MEMORY_REVIEW_POLICY,
+  followUpProfileChange,
   MicoDefaults,
   MicoOverrides,
   type AssistanceView,
@@ -27,7 +31,7 @@ import {
   createThreadMessageInTransaction,
   type PrismaClient,
 } from "@mycellios/db";
-import { access, inputs, latest, privateMain, followUpsOn } from "./follow-ups.js";
+import { access, inputs, latest, followUpsOn, manualPlanKey, planStatus } from "./follow-ups.js";
 import {
   DAY,
   IDLE,
@@ -40,6 +44,8 @@ import {
 } from "./follow-up-policy.js";
 import {
   assistanceZone,
+  existingReviews,
+  privateMain,
   initial,
   fingerprint,
   journal,
@@ -51,7 +57,14 @@ import {
   type Journal,
 } from "./assistance-store.js";
 import { evidenceKey } from "./assistance-drafts.js";
-import { accounts, versionOf, reader, type ReaderDeps, type Connected } from "./assistance-sources.js";
+import {
+  accounts,
+  activeAccountId,
+  versionOf,
+  reader,
+  type ReaderDeps,
+  type Connected,
+} from "./assistance-sources.js";
 import { watches, checkPull } from "./assistance-pulls.js";
 import { checkWaits, owedReplies, type Wait } from "./assistance-mail.js";
 import { detectPlans, delayMinutes } from "./assistance-policy.js";
@@ -71,7 +84,7 @@ const privateTasks = (scope: Owner & { botId: string }) => ({
   branchedFromThreadId: null,
   startedBy: { in: ["user"] },
 });
-async function evidence(db: Db, session: Session, now: Date) {
+async function evidence(db: Db, session: Session, now: Date, mode: "live" | "list" = "live") {
   const { scope, zone, settings } = session;
   const retained = session.selected?.data.deadlines.filter((d) => d.until > now.getTime()) ?? [];
   const previous = session.selected?.data.watches ?? [];
@@ -104,7 +117,7 @@ async function evidence(db: Db, session: Session, now: Date) {
   const threads = new Map<string, string>();
   const pending = new Map<string, State>();
   const reviewed = new Set<string>();
-  const { state, row } = await latest(db, session, now);
+  const { state, row } = await latest(db, session, now, mode);
 
   for (const chat of [
     {
@@ -127,7 +140,7 @@ async function evidence(db: Db, session: Session, now: Date) {
     // unreviewed plans, and re-fetch evidence for both through the same ACL.
     const ids = new Set(pins.map((d) => d.id));
     for (const w of previous) if (w.threadId === chat.id) ids.add(w.source);
-    if (primary) for (const item of state.items) if (item.due) ids.add(item.source);
+    if (primary) for (const item of state.items) ids.add(item.source);
     for (const id of recent.sequences.keys()) ids.delete(id);
     // inputs returns at most 60 rows. A long list of inactive watches must
     // not displace other pinned decisions or deadline evidence.
@@ -182,7 +195,7 @@ async function evidence(db: Db, session: Session, now: Date) {
           .filter((item) => {
             const quote = quotes.get(item.source);
             return (
-              quote &&
+              quote && (!item.restoredAt || item.restoredAt < m.at) &&
               (item.at < m.at || (item.at === m.at && threads.get(item.source) === chat)) &&
               matches(quote)
             );
@@ -278,6 +291,8 @@ async function evidence(db: Db, session: Session, now: Date) {
       c.sources.map((s) => s.id),
     );
   }
+  const eligiblePlans = new Set<string>();
+  const projections = new Map<string, { key: string; reviewed: boolean }>();
   for (const item of items) {
     const source = byId.get(item.source);
     if (
@@ -288,6 +303,11 @@ async function evidence(db: Db, session: Session, now: Date) {
       waits.some((w) => w.source === source.id)
     )
       continue;
+    const threadId = threads.get(item.source)!;
+    if (threadId === scope.threadId) {
+      if (planStatus(session, item).hidden) continue;
+      eligiblePlans.add(item.id);
+    }
     const spanish = /^(?:tengo|voy|me |debo|necesito|una |mi |se me)/i.test(source.text);
     const task = source.text.replace(
       /^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will)|mi idea:|una idea:|my idea:)\s+/i,
@@ -301,7 +321,13 @@ async function evidence(db: Db, session: Session, now: Date) {
         : item.topic === "idea"
           ? (spanish ? "Idea para explorar: " : "Idea to explore: ") + task
           : (spanish ? "Próximo paso: " : "Next step: ") + task;
+    const index = base.length;
     add(base, item.topic, item.title, draft, item.due, [item.source]);
+    const offer = base[index];
+    if (offer) projections.set(offer.id, {
+      key: manualPlanKey({ spaceId: scope.spaceId, threadId }, item),
+      reviewed: reviewed.has(item.source),
+    });
   }
   // Keep overlapping chains together, including when the 24-reference cap
   // cuts through a deadline. Store only identifiers and hashes, never quotes.
@@ -331,6 +357,10 @@ async function evidence(db: Db, session: Session, now: Date) {
     for (const id of ids) deadlines.push({ threadId: threads.get(id)!, id, hash, until });
   }
   return {
+    eligiblePlans,
+    projections,
+    scope,
+    feedback: session.planFeedback,
     watches: watches(messages, threads, previous, now.getTime()),
     drafts: state.drafts,
     waits,
@@ -474,6 +504,26 @@ function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, no
       !history.some((r) => r.kind === o.kind && r.action === "stop")
     );
   });
+  return prioritize(filterManualFeedback(offers, e.scope, e.feedback, now, e.projections), history, now);
+}
+
+function filterManualFeedback(
+  offers: AssistanceOffer[],
+  owner: Owner,
+  feedback: Session["planFeedback"],
+  now: number,
+  projections?: ReadonlyMap<string, { key: string }>,
+) {
+  if (!feedback?.length) return offers;
+  return offers.filter(offer => {
+    const key = projections?.get(offer.id)?.key ?? pinKey(owner, offer.id);
+    const record = feedback.find(entry => entry.key === key);
+    if (record?.later && record.later > now) offer.laterUntil = Math.max(offer.laterUntil ?? 0, record.later);
+    return !record?.dismissed && !record?.done;
+  });
+}
+
+function prioritize(offers: AssistanceOffer[], history: Journal["history"], now: number) {
   const rank = (o: AssistanceOffer) =>
     o.kind === "conflict" && Date.parse(o.due!) < now + DAY
       ? 0
@@ -486,14 +536,13 @@ function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, no
   return offers
     .sort(
       (a, b) =>
-        rank(a) - rank(b) ||
+        Number(!!b.pinned) - Number(!!a.pinned) || rank(a) - rank(b) ||
         (a.due ?? "").localeCompare(b.due ?? "") ||
         b.sources[0]!.at.localeCompare(a.sources[0]!.at),
-    )
-    .slice(0, 20);
+    );
 }
 
-async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
+async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date, mode: "live" | "list" = "live") {
   const owner = { userId, spaceId };
   requireCurrent(
     await db.spaceMember.findFirst({
@@ -523,11 +572,25 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
       modelProvider: true,
       micoPreferences: true,
       thread: { select: { id: true } },
+      routines: { where: existingReviews(owner), select: { id: true }, take: 1 },
     },
     orderBy: { name: "asc" },
   });
   const version = await modelVersions(db, owner);
-  const bots = rows.map((b) => ({ id: b.id, name: b.name, ...version(b) }));
+  const bots = rows.map((bot) => {
+    const preferences = MicoOverrides.safeParse(bot.micoPreferences ?? {});
+    return {
+      id: bot.id,
+      name: bot.name,
+      ...version(bot),
+      canStartDaily:
+        proactiveLooksEnabled() &&
+        !bot.routines.length &&
+        preferences.success &&
+        !preferences.data.proactive &&
+        preferences.data.openLoops?.enabled !== false,
+    };
+  });
   const primary = rows.find((b) => b.id === saved?.botId);
   const confirm = !!saved && (!primary || version(primary).version !== saved.data.version);
   const session = primary && saved && !confirm ? await access(db, saved.threadId, now) : null;
@@ -573,7 +636,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
   };
   const mail = pinned(valid, controls.mailboxId, data?.mailboxVersion, data?.personalMail);
   const github = pinned(githubAccounts, data?.github?.id, data?.github?.version, data?.github?.account);
-  const e = session ? await evidence(db, session, now) : null;
+  const e = session ? await evidence(db, session, now, mode) : null;
   const checkedAt = data?.checkedAt ?? null;
   const verification =
     mail && e
@@ -601,15 +664,24 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     (!data?.mailError || !!data.failedWaits) &&
     now.getTime() - checkedAt < 60 * IDLE;
   const view: AssistanceView = {
+    profileVersion: 2,
+    profileUserId: userId,
     ...(session && data?.notice ? { noticeId: data.notice.id } : {}),
     revision: user.micoSettingsVersion,
     primaryId: saved?.botId ?? null,
+    includeOtherMicos: data?.includeOtherMicos ?? false,
+    canConnectChat: !saved && settings.enabled && ready,
+    linkedChat: !!data?.linkedChat,
     controls,
     settings,
-    zone: assistanceZone(data, user.timezone, now),
+    zone: defaults.followUpZone ?? assistanceZone(data, user.timezone, now),
+    profileAt: defaults.followUpProfileAt ?? 0,
+    profileAlerts: defaults.followUpAlerts !== false,
+    canPin: true,
     available: ready && (!saved || !!session || !settings.enabled),
     confirm,
     notify: !!session?.notify,
+    alertsEnabled: defaults.followUpAlerts !== false && (!saved || controls.contact),
     bots,
     mailboxes: valid.map(option),
     githubAccounts: githubAccounts.map(option),
@@ -640,13 +712,87 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     history: primary && !confirm && data ? activeHistory(data, now.getTime()) : [],
     offers: e && data ? presentation(e, { ...data, watches: pulls }, now.getTime(), verified) : [],
   };
-  return { view, rows, saved, session, mail, github, look, verification, e, raw: user.micoDefaults };
+  return {
+    view,
+    rows,
+    saved,
+    session,
+    mail,
+    github,
+    look,
+    verification,
+    e,
+    raw: user.micoDefaults,
+    accounts: available,
+  };
 }
-export async function assistanceView(db: PrismaClient, owner: Owner) {
-  return db.$transaction(async (tx) => (await snapshot(tx, owner, new Date())).view, {
+async function privateList(
+  tx: Db,
+  owner: Owner,
+  view: AssistanceView,
+  raw: unknown,
+  now: Date,
+  eligiblePlans?: ReadonlySet<string>,
+) {
+  const defaults = MicoDefaults.parse(raw ?? {});
+  const ms = now.getTime();
+  await meetingFeedback(tx, owner, view, ms);
+  view.offers = filterManualFeedback(view.offers, owner, defaults.planFeedback, ms);
+  await planHistory(tx, owner, view, now, undefined, eligiblePlans);
+  for (const event of view.history) {
+    if (event.action !== "sent" || event.at > ms || event.at <= (view.lastAlertAt ?? 0)) continue;
+    view.lastAlertAt = event.at;
+    const item = view.offers.find(o => o.id === event.id && o.kind === event.kind);
+    if (item) item.alertAt = event.at;
+  }
+  for (const offer of view.offers) {
+    if (defaults.followUpPins?.includes(pinKey(owner, offer.id))) offer.pinned = true;
+    if (offer.alertAt !== view.lastAlertAt || (offer.alertAt ?? 0) <= ms - 60 * IDLE) delete offer.alertAt;
+  }
+  // Cap only after the verified batch, calendar entries and pins have been merged.
+  const { first, more, later } = followUpList(prioritize(view.offers, view.history, ms), ms, view.lastAlertAt);
+  view.offers = [...first, ...more, ...later].slice(0, 20);
+}
+
+// Only called from the selected Mico's verified owner turn. Use the full set
+// for ambiguity checks, including rows outside the first page of Settings.
+// Provider content, drafts, receipts and source identifiers never enter chat.
+export async function privateChatOffers(tx: Db, owner: Owner, now: Date, revision: number) {
+  const { view, e, session } = await snapshot(tx, owner, now, "list");
+  requireCurrent(e && session?.selected && !view.confirm && view.revision === revision);
+  const watches = session.selected.data.watches;
+  await meetingFeedback(tx, owner, view, +now);
+  const offers = filterManualFeedback(view.offers, owner, e.feedback, +now, e.projections);
+  const items = offers.flatMap(offer => {
+    const projected = e.projections.get(offer.id);
+    if (projected?.reviewed) return []; // Supplied once by the reviewed plans.
+    const calendar = offer.id.startsWith("meeting:");
+    const email = offer.sources.some(source => source.id.startsWith("mail:"));
+    const checks = watches?.some(w =>
+      w.failure && offer.id === fingerprint(["checks", w.id, w.failure]));
+    const title = calendar ? (offer.kind === "conflict" ? "Cruce de reuniones" : "Reunión próxima")
+      : email ? (offer.kind === "unblocked" ? "Respuesta recibida" : "Responder correo")
+      : checks ? "Revisar comprobaciones de GitHub" : offer.title;
+    const key = projected?.key ?? pinKey(owner, offer.id);
+    const ref = "offer:" + fingerprint([session.scope, session.primaryVersion, revision, key, offer.id, offer.laterUntil]);
+    return [{ key, summary: { ref, title, due: calendar ? null : offer.due, laterUntil: offer.laterUntil } }];
+  });
+  return { items, eligiblePlans: e.eligiblePlans };
+}
+
+export async function assistanceView(db: PrismaClient, owner: Owner, canUseActiveAccount = false) {
+  const view = await db.$transaction(async (tx) => {
+    const now = new Date();
+    const { view, raw, e } = await snapshot(tx, owner, now, "list");
+    // Calendar evidence belongs only in the owner's private list. It must
+    // never enter dispatchAssistance, its message history or AI draft input.
+    await privateList(tx,owner,view,raw,now,e?.eligiblePlans);
+    return view;
+  }, {
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
     timeout: 15000,
   });
+  return { ...view, canUseActiveAccount };
 }
 async function persist(db: Db, owner: Owner, data: Journal) {
   await db.localMemoryReview.update({
@@ -654,15 +800,53 @@ async function persist(db: Db, owner: Owner, data: Journal) {
     data: { result: data },
   });
 }
+function clearWaitingState(data: Journal) {
+  data.watches = (data.watches ?? []).map(({ failure, error, ...w }) => ({ ...w, next: 0 }));
+  data.owed = [];
+  data.proofs = [];
+  data.checkedAt = null;
+}
 export async function updateAssistance(
   db: PrismaClient,
   jobs: JobPublisher,
   { userId, spaceId }: Owner,
-  { revision, change }: AssistanceUpdate,
+  { revision, change: request }: AssistanceUpdate,
+  mcp?: ReaderDeps["mcp"],
 ) {
   const owner = { userId, spaceId },
     id = recordId(owner);
+  let resolved: Exclude<AssistanceUpdate["change"], { kind: "activeAccount" }>;
+  if (request.kind === "activeAccount") {
+    // Never call a provider inside a transaction that may be retried. The
+    // same revision and assignment version must still match at commit.
+    const before = await snapshot(db, owner, new Date());
+    const account = before.accounts.find(
+      (a) => a.id === request.id && versionOf(a) === request.version,
+    );
+    requireCurrent(
+      mcp &&
+        before.session?.selected &&
+        before.view.revision === revision &&
+        before.view.settings.waiting &&
+        account &&
+        !account.providerRef,
+    );
+    const ref = await activeAccountId(mcp, account, {
+      ...owner,
+      botId: before.session.scope.botId,
+    }).catch(() => {
+      throw new AssistanceConflict();
+    });
+    resolved = {
+      kind: account.provider === "gmail" ? "personalMail" : "github",
+      id: request.id,
+      version: request.version,
+      account: ref,
+    };
+  } else resolved = request;
+  const change = resolved;
   let signalKey: string | undefined;
+  let restoredThread: string | undefined;
   const thread = await withTransactionRetry(() =>
     db.$transaction(
       async (tx) => {
@@ -671,11 +855,97 @@ export async function updateAssistance(
           data: { micoSettingsVersion: { increment: 1 } },
         });
         requireCurrent(locked.count === 1);
-        const { view, rows, saved, raw, mail, e, github } = await snapshot(tx, owner, new Date());
-        if (change.kind === "topics") {
+        const { view, rows, saved, raw, mail, e, github, session } = await snapshot(
+          tx,
+          owner,
+          new Date(),
+          change.kind === "rate" || change.kind === "pin" ? "list" : "live",
+        );
+        if (request.kind === "activeAccount")
+          requireCurrent(session?.selected && view.settings.waiting);
+        if (change.kind === "restore") {
+          const target = await planHistory(tx,owner,view,new Date(),change);
+          requireCurrent(target);
+          restoredThread = target;
+          return saved?.threadId;
+        }
+        if (change.kind === "syncProfile" || change.kind === "pin" ||
+          (change.kind === "rate" && change.id.startsWith("plan:"))) {
+          const old = MicoDefaults.parse(raw??{});
+          const next = z.record(z.string(),z.unknown()).parse(raw??{});
+          if (change.kind === "syncProfile") {
+            const { kind: _, ...source } = change;
+            const target = {
+              userId, revision, at: old.followUpProfileAt ?? 0, zone: view.zone,
+              alerts: old.followUpAlerts !== false, settings: view.settings,
+              startHour: view.settings.startHour, endHour: view.settings.endHour,
+            };
+            requireCurrent(change.userId === userId && followUpProfileChange({ ...source, revision }, target, Date.now()));
+            next.followUpProfileAt=change.at;
+            next.followUpZone=change.zone;
+            next.followUps=change.settings ?? { ...view.settings, startHour: change.startHour, endHour: change.endHour };
+            if (saved && change.settings && (!change.settings.enabled || !change.settings.waiting)) {
+              clearWaitingState(saved.data);
+              await persist(tx, owner, saved.data);
+            }
+            // Contact and permissions always stay local to each Space.
+            if (change.alerts) delete next.followUpAlerts;
+            else next.followUpAlerts=false;
+          } else {
+            await privateList(tx,owner,view,raw,new Date(),e?.eligiblePlans);
+            const offer=view.offers.find(item=>item.id===change.id);
+            requireCurrent(offer);
+            const key=pinKey(owner,offer.id);
+            if(change.kind==="pin"){
+              const pins=(old.followUpPins??[]).filter(pin=>pin!==key);
+              next.followUpPins=change.enabled?[...pins,key].slice(-100):pins;
+            } else {
+              const feedback=old.planFeedback??[];
+              const entry=feedback.find(item=>item.key===key)??{key};
+              if(change.action==="stop") next.planStops=[...new Set([...(old.planStops??[]),pinKey(owner,offer.kind)])].slice(-100);
+              if(change.action==="later") entry.later=Date.now()+120*IDLE;
+              if(change.action==="dismiss") entry.dismissed=true;
+              if(change.action==="useful") entry.useful=true;
+              next.planFeedback=[...feedback.filter(row=>row.key!==key),entry].slice(-100);
+            }
+          }
+          await tx.user.update({where:{id:userId},data:{micoDefaults:next as Prisma.InputJsonObject}});
+          return change.kind === "syncProfile" && change.settings?.enabled ? saved?.threadId : null;
+        }
+        if (change.kind === "rate" && change.id.startsWith("meeting:")) {
+          requireCurrent(await meetingFeedback(tx, owner, view, Date.now(), change));
+          return null;
+        }
+        if (change.kind === "reset") {
+          const reset = await meetingFeedback(tx, owner, view, Date.now(), change);
+          const defaults = MicoDefaults.parse(raw??{});
+          const local = new Set(["waiting","commitment","goal","idea"].map(topic=>pinKey(owner,topic)));
+          const remaining = defaults.planStops?.filter(stop=>!local.has(stop));
+          const cleared=remaining && remaining.length!==defaults.planStops?.length;
+          if(cleared) await tx.user.update({where:{id:userId},data:{micoDefaults:{...z.record(z.string(),z.unknown()).parse(raw??{}),planStops:remaining} as Prisma.InputJsonObject}});
+          if (!saved && (reset||cleared)) return null;
+        }
+        if (change.kind === "alerts") {
+          const defaults = z.record(z.string(), z.unknown()).parse(raw ?? {});
+          defaults.followUpProfileAt = Math.max(Date.now(),(view.profileAt??0)+1);
+          defaults.followUpZone = view.zone;
+          if (change.enabled) {
+            delete defaults.followUpAlerts;
+            // Only this Space's explicitly confirmed Mico may start contacting the owner.
+            if (saved && !saved.data.controls.contact) {
+              requireCurrent(!view.confirm);
+              saved.data.controls.contact = true;
+              await persist(tx, owner, saved.data);
+            }
+          } else defaults.followUpAlerts = false;
+          await tx.user.update({
+            where: { id: userId },
+            data: { micoDefaults: defaults as Prisma.InputJsonObject },
+          });
+        } else if (change.kind === "topics") {
           if (change.zone !== undefined) {
-            requireCurrent(saved && !view.confirm);
-            saved.data.zone = change.zone;
+            requireCurrent(!view.confirm);
+            if (saved) saved.data.zone = change.zone;
           }
           await tx.user.update({
             where: { id: userId },
@@ -683,20 +953,18 @@ export async function updateAssistance(
               micoDefaults: {
                 ...z.record(z.string(), z.unknown()).parse(raw ?? {}),
                 followUps: change.settings,
+                followUpProfileAt: Math.max(Date.now(), (view.profileAt ?? 0) + 1),
+                followUpZone: change.zone ?? view.zone,
               } as Prisma.InputJsonObject,
             },
           });
           const clearWaiting = !change.settings.waiting || !change.settings.enabled;
-          if (saved && clearWaiting) {
-            const data = saved.data;
-            data.watches = (data.watches ?? []).map(({ failure, error, ...w }) => ({ ...w, next: 0 }));
-            data.owed = [];
-            data.proofs = [];
-            data.checkedAt = null;
-          }
+          if (saved && clearWaiting) clearWaitingState(saved.data);
           if (saved && (change.zone !== undefined || clearWaiting))
             await persist(tx, owner, saved.data);
-        } else if (change.kind === "select") {
+        } else if (change.kind === "select" || change.kind === "connectChat") {
+          const connecting = change.kind === "connectChat";
+          if (connecting) requireCurrent(!saved && view.canConnectChat);
           const bot = rows.find((b) => b.id === change.botId);
           if (change.botId !== null)
             requireCurrent(
@@ -706,10 +974,24 @@ export async function updateAssistance(
             );
           if (saved) await tx.localMemoryReview.delete({ where: { id } });
           if (!bot?.thread || !change.version) return null;
+          // Reconfirming the same chat after a model change must not silently
+          // disable peers or make the link impossible to revoke. External
+          // permissions and AI drafts still need fresh consent.
+          const renewed =
+            view.confirm && saved?.data.linkedChat && saved.botId === bot.id ? saved.data : null;
           const result: Journal = {
             ...(saved?.data.zone ? { zone: saved.data.zone } : {}),
             version: change.version,
-            controls: initial,
+            // First consent to private suggestions preserves the owner's current
+            // alerts and independent chats. No mailbox, AI drafts or schedule.
+            ...(connecting || renewed
+              ? { includeOtherMicos: connecting || !!renewed?.includeOtherMicos, linkedChat: true }
+              : {}),
+            controls: renewed
+              ? { ...renewed.controls, mailboxId: null }
+              : connecting
+                ? { ...initial, contact: view.alertsEnabled === true }
+                : initial,
             mailboxVersion: null,
             history: [],
             deadlines: [],
@@ -736,6 +1018,7 @@ export async function updateAssistance(
           // The initial view can surface deadlines before the first worker runs.
           const now = new Date();
           const selected = await access(tx, bot.thread.id, now);
+          if (connecting) requireCurrent(selected?.selected);
           if (selected) {
             result.deadlines = (await evidence(tx, selected, now)).deadlines;
             if (result.deadlines.length) await persist(tx, owner, result);
@@ -745,7 +1028,9 @@ export async function updateAssistance(
           requireCurrent(saved && !view.confirm);
           const data = saved.data;
           data.history = view.history;
-          if (change.kind === "github") {
+          if (change.kind === "otherMicos") {
+            data.includeOtherMicos = change.enabled;
+          } else if (change.kind === "github") {
             const a = view.githubAccounts?.find((a) => a.id === change.id && a.version === change.version);
             if (change.id) {
               requireCurrent(a && !!a.personal === !!change.account && view.settings.waiting);
@@ -845,8 +1130,9 @@ export async function updateAssistance(
       },
     ),
   );
+  if (restoredThread) await jobs.enqueue(followUpJob(restoredThread,"review",new Date()));
   if (thread) await jobs.enqueue(followUpJob(thread, "assist", new Date()));
-  return { ...(await assistanceView(db, owner)), ...(signalKey ? { signalKey } : {}) };
+  return { ...(await assistanceView(db, owner, !!mcp)), ...(signalKey ? { signalKey } : {}) };
 }
 
 type Dispatch = Pick<LocalMemoryReviewDeps, "prisma" | "events" | "jobs"> &
@@ -1095,7 +1381,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         if (current.github) data.watches = checked;
         if (prior.checkRequestedAt) data.lastManualCheck = prior.checkRequestedAt;
         delete data.checkRequestedAt;
-        view.offers = presentation(e, { ...data, watches: checked }, ms, !!mail);
+        view.offers = presentation(e, { ...data, watches: checked }, ms, !!mail).slice(0, 20);
         const active = e.waits.some((w) => !w.due || Date.parse(w.due) > ms);
         const interval = error ? Math.min(60, 2 ** (data.errors ?? 1)) : active ? 2 : 60;
         const poll = Math.min(

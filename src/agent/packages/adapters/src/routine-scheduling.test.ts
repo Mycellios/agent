@@ -1,4 +1,5 @@
 import type { BackgroundJob, JobPublisher } from "@mycellios/adapter-kit";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
 import { MORNING_BRIEF_SOURCE, morningBriefRunNonce, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRunExecutor, deferFutureRoutine } from "./executor.js";
@@ -254,7 +255,18 @@ describe("a proactive look's scheduled wake-up", () => {
         findUnique: vi.fn(async () => routine),
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
-      bot: { findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })) },
+      user: {
+        findUnique: vi.fn(
+          async (): Promise<{ micoDefaults: unknown } | null> => ({ micoDefaults: {} }),
+        ),
+      },
+      bot: {
+        findUnique: vi.fn(async () => ({
+          id: "bot-1",
+          thread: { id: "thread-1" },
+          micoPreferences: structuredClone(state.prefs),
+        })),
+      },
       agentSkill: { findMany: vi.fn(async () => []) },
       run: {
         // The gate reads this Mico's recent looks for the daily window.
@@ -284,6 +296,23 @@ describe("a proactive look's scheduled wake-up", () => {
     }
   };
   afterEach(() => vi.unstubAllEnvs());
+
+  it("moves a paused owner's schedule forward without opening a thread or altering the Mico", async () => {
+    const paused = { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } };
+    for (const owner of [{ micoDefaults: paused }, { micoDefaults: { broken: true } }, null]) {
+      const f = lookFixture({ prefs: prefs() });
+      f.prisma.user.findUnique.mockResolvedValue(owner);
+      await wake(f);
+      expect(f.prisma.$transaction).not.toHaveBeenCalled();
+      expect(f.state.prefs).toEqual(prefs());
+      expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { nextRunAt: new Date(scheduledAt.getTime() + 24 * HOUR) },
+        }),
+      );
+      expect(f.enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "routine.wakeup" }));
+    }
+  });
 
   it("starts a run when the switch is on and nothing holds it back", async () => {
     vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "true");
