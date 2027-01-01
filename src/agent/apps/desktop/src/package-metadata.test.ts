@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { userDataFolder } from "./user-data-folder.js";
 
 const packageJson = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8"),
@@ -19,7 +20,8 @@ describe("desktop package metadata", () => {
     expect(packageJson.build?.nsis?.deleteAppDataOnUninstall).toBe(false);
     expect(packageJson.build?.beforePack).toBe("./scripts/verify-release.cjs");
     const main = readFileSync(path.resolve(import.meta.dirname,"main.ts"),"utf8");
-    expect(main).toContain('app.setPath("userData", path.join(app.getPath("appData"), "Mycellios Agent"))');
+    expect(main).toContain('app.setPath("userData", path.join(app.getPath("appData"), userDataFolder(storeBuild)))');
+    expect(userDataFolder(false)).toBe("Mycellios Agent");
     // Development Electron shortcuts must never claim the installed app identity.
     expect(main).toMatch(/app\.setAppUserModelId\(app\.isPackaged\s*\? "com\.mycellios\.agent\.desktop" : "com\.mycellios\.agent\.desktop\.dev"\)/);
   });
