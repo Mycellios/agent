@@ -1,8 +1,9 @@
 // Private process entry. Launch with scripts/centinela-pre-review and two
 // authenticated Unix streams from the supervisor. No normal API imports this.
-import { LIVE_MODEL_CATALOG_ENV } from "@mycellios/adapters/pi-live-cache";
+
 import { once } from "node:events";
 import { isAbsolute } from "node:path";
+import { LIVE_MODEL_CATALOG_ENV } from "@mycellios/adapters/pi-live-cache";
 import { z } from "zod";
 import { listenCentinelaPre, preReviewGrant } from "./centinela-pre.js";
 import { preChannel } from "./centinela-pre-channel.js";
@@ -103,8 +104,15 @@ async function main() {
           ) {
             throw Error("PRE model unavailable");
           }
+          // This private process accepts signed Ataula assignments only.
+          // The local adapter supplies a fixed schema when tools are disabled.
+          if ("tool_choice" in body || "response_format" in body) {
+            throw Error("PRE model unavailable");
+          }
+          body.tool_choice = calls === 0 ? "required" : "none";
           calls++;
           const response = await fetch(request, {
+            body: JSON.stringify(body),
             redirect: "error",
             signal: AbortSignal.any([stop.signal, request.signal]),
           });
