@@ -51,6 +51,7 @@ const NOT_PASSED = [
   "OWNER_PASSWORD", // bootstrap-owner CLI input, passed on its own command line
   "PM2_HOME", // restart-supervisor detection for PM2 hosts; Compose restarts containers
   "INVOCATION_ID", // restart-supervisor detection for systemd hosts; Compose restarts containers
+  "CREDENTIALS_DIRECTORY", // only the separate systemd Centinela PRE process reads its credentials
   "RAKAZO_ALLOW_DEV_SECRETS", // development-only escape hatch for placeholder secrets
   "EMAIL_EMULATOR", // ignored when NODE_ENV=production
   "GIT_SHA", // baked into the image at build time; a pass-through entry would unset it
