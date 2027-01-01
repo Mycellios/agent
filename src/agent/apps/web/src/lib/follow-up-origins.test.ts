@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { globalFollowUps, rateAtOrigin } from "@mycellios/contracts";
+import { SPACE_ID_HEADER, globalFollowUps, rateAtOrigin } from "@mycellios/contracts";
 import { proactivityFixture } from "../../e2e/fixtures/proactivity-fixture";
 import { followUpOrigins, ownedFollowUps } from "./follow-up-origins";
 import type { RpcClient } from "./rpc";
@@ -102,7 +102,7 @@ it("uses only the saved server session and never forwards local authorization or
     expect(requests.at(-1)?.url).toBe(
       "https://remote.example.org/agent/rpc/preferences/updateAssistance",
     );
-    expect(requests.at(-1)?.headers.get("x-rakazo-space-id")).toBe("work");
+    expect(requests.at(-1)?.headers.get(SPACE_ID_HEADER)).toBe("work");
     for (const request of requests) {
       expect(request.redirect).toBe("error");
       expect(request.credentials).toBe("include");
