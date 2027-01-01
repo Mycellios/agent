@@ -9450,6 +9450,10 @@ msgstr "निरंतर"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "इस मोड में Codex कई घंटों तक काम कर सकता है और ज़्यादा कोटा इस्तेमाल कर सकता है।"
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "मैसेज भेजने के लिए कोई मॉडल चुनें।"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos और टूल"

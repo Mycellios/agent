@@ -9449,6 +9449,10 @@ msgstr "지속"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "지속 모드에서는 Codex가 몇 시간 동안 작업할 수 있으며 더 많은 할당량을 사용할 수 있습니다."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "메시지를 보내려면 모델을 선택하세요."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 및 도구"

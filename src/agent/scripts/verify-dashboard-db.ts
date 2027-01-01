@@ -554,12 +554,19 @@ try {
   await runAsTenant(owner, () => scheduleDashboard(prisma, owner, input));
   const { dashboardRoutines, linkDashboardRoutine, routineDashboardTargets, updateRoutineDashboard } =
     await import("../packages/adapters/src/dashboard-routines.js");
-  const { lookupDashboard } = await import("../packages/adapters/src/dashboard.js");
+  const { lookupDashboard, dashboardToolHelp } = await import("../packages/adapters/src/dashboard.js");
   const deps = { prisma, artifacts: store };
+  // Exercise the complete report as advertised to a Mico, including a timer
+  // changing its underlying data while the owner's shared version stays fixed.
+  const pinnedBoard = { ...dashboardToolHelp().board.example, body: "Pinned" };
+  const updatedBoard = structuredClone(pinnedBoard);
+  updatedBoard.body = "Private update";
+  updatedBoard.board.datasets[0]!.rows.push(["Private region", 75, 63]);
   const report = await runAsTenant(owner, () => saveDashboardEntry(deps,
     { ...scope, runId: run.id, operationId: randomUUID() },
-    { key: "digest", title: "Weekly", content: { kind: "markdown", body: "Pinned" } }));
+    { key: "digest", title: "Weekly", content: pinnedBoard }));
   const reportId = report.artifactId;
+  assert.equal(report.open, `/app/${bot.id}?view=dashboard&report=${reportId}`);
   const pin = await share(reportId);
   const reportDraft = { kind: "draft" as const, familyId: reportId };
   await runAsTenant(owner, () => syncDashboard(prisma, owner, {
@@ -602,7 +609,7 @@ try {
   assert.deepEqual(allowed.map((r) => r.familyId), [reportId]);
   const update = (context = currentTick, card = reportId) => runAsTenant(owner, () =>
     updateRoutineDashboard(deps, context, allowed, {
-      action: "update", familyId: card, content: { kind: "markdown", body: "Private update" },
+      action: "update", familyId: card, content: updatedBoard,
     }, randomUUID()));
   await assert.rejects(update(currentTick, familyId), IsolationError);
   await assert.rejects(update({ ...currentTick, routineId: foreign.id }), IsolationError);
@@ -622,10 +629,13 @@ try {
   assert.equal((await latest()).threadId, thread.id);
   const read = (threadId: string) => runAsTenant(owner, () =>
     lookupDashboard(deps, { ...scope, threadId, operationId: randomUUID() }, "digest"));
-  assert.deepEqual((await read(thread.id)).entry?.content, { kind: "markdown", body: "Private update" });
+  assert.deepEqual((await read(thread.id)).entry?.content, updatedBoard);
   assert.equal((await read(routineThread.id)).entry, undefined);
   assert.equal((await runAsTenant(owner, () => syncDashboard(prisma, owner, reportDraft))).revision, 1);
-  assert.match(await (await app.request("/api/shared/" + pin.token)).text(), /Pinned/);
+  const sharedBoard = await (await app.request("/api/shared/" + pin.token)).text();
+  assert.match(sharedBoard, /Pinned/);
+  assert.match(sharedBoard, /60 \/ 80/);
+  assert.doesNotMatch(sharedBoard, /Private update|Private region|mico-panel:/);
   const next = await routineTick();
   await system.routine.update({ where: { id: routineId }, data: { active: false } });
   assert.equal((await inspect()).linked?.active, false);
