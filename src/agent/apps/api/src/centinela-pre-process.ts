@@ -1,196 +1,113 @@
-// Private process entry. Launch with scripts/centinela-pre-review and two
-// authenticated Unix streams from the supervisor. No normal API imports this.
+// Standalone private entry for qa_pre_identity.py. Never import from API startup.
+import { hash } from "node:crypto";
 import { once } from "node:events";
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { Socket } from "node:net";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { z } from "zod";
-import { listenCentinelaPre, preReviewGrant } from "./centinela-pre.js";
-import { preChannel } from "./centinela-pre-channel.js";
-import { nativePreHost } from "./centinela-pre-native.js";
-import { assignmentReader } from "./centinela-pre-reader.js";
+import { currentEnrollment } from "./centinela-enrollment.js";
+import { ownerProof } from "./centinela-owner-proof.js";
+import { binding, mountPreIdentity } from "./centinela-pre-mount.js";
+import { officialOwner } from "./centinela-pre-owner-proof.js";
 
-const config = z.strictObject({
-  uid: z.int().positive(),
-  port: z.int().min(1024).max(65535),
-  boatState: z.string().refine(isAbsolute),
-  binding: z.strictObject({
-    apiKeySha256: z.string().regex(/^[a-f0-9]{64}$/),
-    operation: z.enum(["create", "snapshot", "resume", "recover"]),
-    sandboxId: z.string().optional(),
+const path = z.string().startsWith("/");
+const launch = z.strictObject({
+  binding,
+  decision: z.strictObject({ data: z.string().max(4096), digest: z.string(), proof: ownerProof }),
+  host: z.strictObject({
+    ledger: path,
+    ca: path,
+    cert: path,
+    key: path,
+    officialUrl: z.string(),
+    originKey: z.string(),
   }),
-  grant: preReviewGrant,
-  assignment: z
-    .object({ task: z.object({ app: z.literal("ataula-api") }).passthrough() })
-    .passthrough(),
-  provider: z.literal("local"),
-  model: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/)
-    .refine((id) => id !== "scripted"),
-  endpoint: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/v1$/),
 });
 
-async function credential(directory: string, name: string) {
-  const file = await open(
-    join(directory, name),
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  );
+function deny(): never {
+  process.exit(1);
+}
+
+function channel(index: number) {
+  const socket = new Socket({ fd: Number(process.argv[index]), readable: true, writable: true });
+  socket.on("error", deny).once("close", deny).once("end", deny);
+  return socket;
+}
+
+// Each inherited endpoint accepts exactly one fixed-width operation. The PRE
+// possession key identifies the enrolled Centinela, not a production runtime.
+async function signature(socket: Socket, issuedAt: string, signal: AbortSignal, issuer?: string) {
+  signal.throwIfAborted();
+  signal.addEventListener("abort", deny, { once: true });
   try {
-    const st = await file.stat();
-    if (
-      !st.isFile() ||
-      st.uid !== process.geteuid?.() ||
-      st.mode & 0o377 ||
-      st.size < 1 ||
-      st.size > 32768
-    )
-      throw Error("PRE credential unavailable");
-    return await file.readFile("utf8");
+    const reply = new Promise<string>((resolve) => {
+      let bytes = Buffer.alloc(0);
+      socket.on("data", (chunk) => {
+        bytes = Buffer.concat([bytes, chunk]);
+        if (bytes.length > 64) deny();
+        if (bytes.length === 64) resolve(bytes.toString("base64"));
+      });
+    });
+    socket.write(Buffer.concat([Buffer.from(issuedAt), Buffer.from(issuer ?? "", "base64")]));
+    return await reply;
   } finally {
-    await file.close();
+    signal.removeEventListener("abort", deny);
   }
 }
 
 async function main() {
-  const directory = process.env.CREDENTIALS_DIRECTORY;
-  if (process.platform !== "linux" || !process.getuid?.() || !directory || !isAbsolute(directory))
-    throw Error("PRE unavailable");
-  const cfg = config.parse(JSON.parse(await credential(directory, "review")));
-  if (process.getuid() !== cfg.uid || process.geteuid?.() !== cfg.uid)
-    throw Error("PRE identity unavailable");
-  const [authorityPublicKey, cert, key, apiKey] = await Promise.all([
-    credential(directory, "authority"),
-    credential(directory, "tls-cert"),
-    credential(directory, "tls-key"),
-    credential(directory, "boat-key"),
-  ]);
+  const control = channel(2);
+  const issuer = channel(3);
+  const mico = channel(4);
+  const timeout = setTimeout(deny, 5000);
+  await Promise.all(
+    [issuer, mico].map(async (peer) => {
+      const [ready] = await once(peer, "data");
+      if (!Buffer.from("R").equals(ready)) deny();
+    }),
+  );
+  clearTimeout(timeout);
+  const lines = createInterface({ input: control })[Symbol.asyncIterator]();
+  const read = async () => JSON.parse((await lines.next()).value ?? deny());
+  const { binding: b, decision, host } = launch.parse(await read());
+  const grant = currentEnrollment(JSON.parse(decision.data));
+  if (
+    JSON.stringify(grant) !== decision.data ||
+    hash("sha256", decision.data) !== b.grantDigest ||
+    decision.digest !== b.grantDigest ||
+    grant.reviewerKey !== b.reviewerKey
+  )
+    deny();
+  const official = officialOwner(host, decision.proof);
+  const grantPath = join(host.ledger, b.requestId);
+  await writeFile(grantPath, decision.data, { flag: "wx", mode: 0o600 });
   const stop = new AbortController();
-  const abort = () => stop.abort();
-  process.once("SIGINT", abort);
-  process.once("SIGTERM", abort);
-  // fd 3 belongs to the launcher's trusted PRE supervisor. Each call includes
-  // the prebound connection and challenge. It supplies live lookup, limits,
-  // fixed publicCheck and independent settlement in NativePreServices format.
-  const supervisor = preChannel(3, abort);
-  const channel = preChannel(4, abort);
-  const reader = assignmentReader(cfg.grant, channel.request, abort);
-  const invoke = (operation: string, signal: AbortSignal, extra?: object) =>
-    supervisor.request(
-      { operation, connection: cfg.grant.connection, challenge: cfg.grant.challenge, ...extra },
-      signal,
-    );
-  let reviewed = false;
-  let closing: Promise<unknown> | undefined;
+  process.once("SIGTERM", () => stop.abort());
+  const key = await readFile(host.key);
   try {
-    process.env.MYCELLIOS_LOCAL_MODELS = cfg.model;
-    process.env.MYCELLIOS_LOCAL_MODELS_URL = cfg.endpoint;
-    process.env.RAKAZO_LIVE_MODEL_CATALOG = "off";
-    const { PiAgentRuntime } = await import("@mycellios/adapters/pi-runtime");
-    let calls = 0;
-    const runtime = new PiAgentRuntime({
-      light: true,
-      async modelFetch(input, init) {
-        try {
-          const request = new Request(input, init);
-          const body = await request.clone().json();
-          z.tuple([
-            z.object({
-              type: z.literal("function"),
-              function: z.object({ name: z.literal("jarvis_qa_assignment") }),
-            }),
-          ]).parse(body.tools);
-          const messages = z
-            .array(
-              z.object({
-                role: z.string(),
-                tool_calls: z
-                  .array(
-                    z.object({ function: z.object({ name: z.literal("jarvis_qa_assignment") }) }),
-                  )
-                  .optional(),
-              }),
-            )
-            .parse(body.messages);
-          const toolCalls = messages.flatMap((m) => m.tool_calls ?? []);
-          if (
-            request.url !== `${cfg.endpoint}/chat/completions` ||
-            request.method !== "POST" ||
-            body.model !== cfg.model ||
-            calls >= 2 ||
-            toolCalls.length !== calls ||
-            messages.filter((m) => m.role === "tool").length !== calls ||
-            !reader.readyForModel(calls)
-          ) {
-            throw Error("PRE model unavailable");
-          }
-          calls++;
-          const response = await fetch(request, {
-            redirect: "error",
-            signal: AbortSignal.any([stop.signal, request.signal]),
-          });
-          if (!response.ok) throw Error("PRE model unavailable");
-          return response;
-        } catch {
-          abort();
-          throw Error("PRE model unavailable");
-        }
-      },
-    });
-    const host = nativePreHost({
-      ...cfg,
-      stop: stop.signal,
-      runtime,
-      model: { provider: cfg.provider, id: cfg.model, apiKey: "local" },
-      authorityPublicKey,
-      boat: { apiKey: apiKey.trimEnd(), binding: cfg.binding },
-      limits: (signal) => invoke("limits", signal),
-      lookup: (_, signal) => invoke("lookup", signal),
-      publicCheck: (sandboxId, signal) => invoke("publicCheck", signal, { sandboxId }),
-      ...reader,
-      settlement: (_, runId, sandboxId, signal) => {
-        if (!reviewed || stop.signal.aborted) throw Error("PRE review incomplete");
-        return invoke("settlement", signal, { runId, sandboxId });
-      },
-    });
-    const server = listenCentinelaPre(
+    const listener = await mountPreIdentity(
       {
-        ...host,
-        async run(input) {
-          const result = await host.run(input);
-          if (calls !== 2) throw Error("PRE review incomplete");
-          reviewed = true;
-          return result;
-        },
-        revokeAndStop: (...args) => {
-          const settled = Promise.race([
-            host.revokeAndStop(...args),
-            once(args[2], "abort").then(() => {
-              throw Error("PRE stop unconfirmed");
-            }),
-          ]);
-          closing = settled;
-          return settled;
+        stop: stop.signal,
+        ledger: host.ledger,
+        grantPath,
+        official,
+        tls: { ca: await readFile(host.ca), cert: await readFile(host.cert), key },
+        issuer: { ...b.issuer, certify: (c, signal) => signature(issuer, c.issuedAt, signal) },
+        mico: { ...b.mico, prove: (c, cert, signal) => signature(mico, c.issuedAt, signal, cert) },
+        async current(_requestId, nonce, signal) {
+          signal.throwIfAborted();
+          control.write(`${JSON.stringify(nonce)}\n`);
+          return read();
         },
       },
-      cfg.port,
-      Buffer.from(cert),
-      Buffer.from(key),
+      b,
     );
-    await new Promise<void>((resolve, reject) => {
-      server.once("close", resolve);
-      server.once("error", reject);
-    });
+    listener.closed.addEventListener("abort", deny, { once: true });
+    listener.closed.throwIfAborted();
+    control.write(`${listener.port}\n`);
   } finally {
-    try {
-      await closing;
-    } finally {
-      supervisor.close();
-      channel.close();
-    }
+    key.fill(0);
   }
 }
-
-void main().catch(() => {
-  process.exit(1);
-});
+main().catch(deny);

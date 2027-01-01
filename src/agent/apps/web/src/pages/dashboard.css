@@ -6,6 +6,7 @@
   --ink-4: #a246b5;
   --ink-5: #d14b4b;
   --tint: 14%;
+  --petal-ink: 58%;
   --moss: #1e2a22;
   --edge: color-mix(in srgb, var(--foreground) 10%, transparent);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -19,6 +20,7 @@
   font-variant-numeric: tabular-nums;
 }
 [data-theme="dark"] .mico-panel {
+  --petal-ink: 100%;
   --ink-0: #2fae82;
   --ink-1: #e0843a;
   --ink-2: #7f86ee;
@@ -48,6 +50,14 @@
     scrollbar-width: none;
     min-width: 0;
   }
+  & .panel-new-report {
+    background: var(--lime);
+    color: var(--moss);
+    padding: 2px 7px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
   & [data-slot="tabs-list"] {
     position: relative;
     isolation: isolate;
@@ -59,7 +69,7 @@
     position: absolute;
     left: var(--tab-left);
     width: var(--tab-width);
-    height: 32px;
+    height: var(--tab-height, 32px);
     background: var(--popover);
     box-shadow: 0 1px 4px var(--edge);
     border-radius: 32px;
@@ -401,31 +411,6 @@
     text-align: start;
     border-bottom: 1px solid var(--edge);
   }
-  & .panel-empty {
-    min-height: 74vh;
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    text-align: center;
-    gap: 12px;
-  }
-  & .panel-empty-field {
-    width: min(420px, 90%);
-    aspect-ratio: 420 / 260;
-  }
-  & .panel-empty h2 {
-    font-size: clamp(26px, 4cqw, 42px);
-    line-height: 1.1;
-    letter-spacing: -0.045em;
-  }
-  & .panel-suggestions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: center;
-    margin-block: 12px;
-  }
-  & .panel-suggestions button,
   & .panel-section button {
     border-radius: 32px;
   }
@@ -456,6 +441,7 @@
   }
   & .panel-masthead p span {
     border-radius: 50%;
+    flex-shrink: 0;
     width: 30px;
     height: 30px;
     display: grid;
@@ -577,6 +563,15 @@
   .mico-panel h1 {
     margin-inline-end: auto;
   }
+  .mico-panel .panel-new-board {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    margin-inline-end: 4px;
+  }
+  .mico-panel .panel-new-board span {
+    display: none;
+  }
   .mico-panel .panel-tabs {
     order: 2;
     flex-basis: 100%;
@@ -643,6 +638,12 @@
   }
   .mico-panel [data-kind="number"] svg[role="img"] {
     height: 32%;
+  }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  /* Fit the header's 44px touch target and the tab list's two 3px insets. */
+  .mico-panel .panel-tabs [data-slot="tabs-list"] {
+    min-height: 50px;
   }
 }
 @media (pointer: coarse) {
@@ -1067,56 +1068,225 @@
     font-weight: 650;
     color: var(--foreground);
   }
-  & .panel-empty {
-    min-height: 0;
-    text-align: start;
-    justify-items: start;
-    gap: 10px;
-  }
-  & .panel-empty h2 {
-    font-size: clamp(36px, 5.2cqw, 56px);
-  }
-  & .panel-empty-stage,
   & .panel-stage-skeleton {
     width: 100%;
-    height: 420px;
-    border-radius: 28px;
+    height: 240px;
+    border-radius: 20px;
     background: var(--moss);
   }
-  & .panel-empty-stage {
+  & .panel-scroll:has(.panel-empty) {
+    padding: 0;
+  }
+  & [role="tabpanel"]:not([hidden]):has(> .panel-empty) {
     display: grid;
-    place-items: center;
-    margin-block: 10px 0;
+    min-height: 100%;
+    max-width: none;
+  }
+  & .panel-empty {
+    --spore-moss: #10291f;
+    --spore-lime: #b9f03f;
+    --spore-mint: #37e2a6;
+    --spore-gold: #ffc53a;
+    --spore-coral: #ff6350;
+    --spore-blue: #7c90ff;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid-template: "copy art" minmax(420px, 1fr) "topics topics" auto / 43fr 57fr;
+    gap: 16px;
+    padding: 8px max(clamp(20px, 3.4cqw, 52px), (100cqw - 1560px) / 2) clamp(20px, 2.4cqw, 32px);
   }
   & .panel-empty-field {
-    width: min(100%, 660px);
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
     height: 100%;
-    object-fit: contain;
+  }
+  & .panel-empty-art {
+    grid-area: art;
+    position: relative;
+    min-width: 0;
+  }
+  & .panel-empty-copy {
+    grid-area: copy;
+    align-self: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & .panel-empty h2 {
+    font-size: clamp(46px, 6.5cqw, 104px);
+    line-height: 0.98;
+    letter-spacing: -0.058em;
+    text-wrap: balance;
+    & span span {
+      display: inline-block;
+    }
+  }
+  & .panel-empty p {
+    max-width: 32ch;
+    margin-top: clamp(16px, 1.8cqw, 26px);
+    font-size: clamp(16px, 1.55cqw, 21px);
+    line-height: 1.45;
+    text-wrap: pretty;
+    color: color-mix(in srgb, var(--foreground) 74%, var(--background));
+  }
+  & .panel-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: clamp(20px, 2.4cqw, 34px);
+  }
+  & .panel-empty button {
+    border: none;
+    box-shadow: none;
+    height: auto;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  & .panel-empty-actions button {
+    min-height: 48px;
+    padding: 12px 18px;
+    border-radius: 14px;
+    color: var(--spore-moss);
+    background: var(--spore-lime);
+  }
+  & .panel-empty-actions button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--spore-lime) 72%, #fff);
+  }
+  & .panel-empty-actions button + button {
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 10%, var(--background));
+  }
+  & .panel-empty-actions button + button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--foreground) 18%, var(--background));
+  }
+  & .panel-empty button:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & .panel-empty .panel-empty-pause {
+    position: absolute;
+    inset: 8px 0 auto auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    color: color-mix(in srgb, var(--foreground) 62%, var(--background));
+    & svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+  & .panel-empty-pause:dir(rtl) {
+    inset: 8px auto auto 0;
   }
   & .panel-suggestions {
-    width: 100%;
+    grid-area: topics;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1px;
-    background: var(--edge);
-    border: 1px solid var(--edge);
-    border-radius: 20px;
-    overflow: hidden;
-    margin: 0 0 12px;
+    gap: 10px;
   }
   & .panel-suggestions button {
-    background: var(--popover);
-    border: 0;
-    border-radius: 0;
-    height: 88px;
-    white-space: normal;
-    text-align: start;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     justify-content: start;
-    padding: 16px;
+    gap: 12px;
+    min-height: 66px;
+    padding: 12px clamp(12px, 1.5cqw, 20px);
+    border-radius: 18px;
+    text-align: start;
+    text-wrap: balance;
+    font-size: clamp(14px, 1.25cqw, 17px);
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 7%, var(--background));
+    & svg {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      color: color-mix(in srgb, var(--petal) var(--petal-ink), var(--foreground));
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--petal);
+      transform: scaleX(0);
+      transform-origin: left;
+    }
+    &:dir(rtl)::before {
+      transform-origin: right;
+    }
+    &[data-lit="true"] {
+      color: var(--spore-moss);
+      & svg {
+        color: var(--spore-moss);
+      }
+      &::before {
+        transform: none;
+      }
+    }
   }
-  & .panel-suggestions button:is(:hover, :focus-visible) {
-    background: var(--lime);
-    color: #192b20;
+  & .panel-suggestions button:nth-child(1) {
+    --petal: var(--spore-mint);
+  }
+  & .panel-suggestions button:nth-child(2) {
+    --petal: var(--spore-gold);
+  }
+  & .panel-suggestions button:nth-child(3) {
+    --petal: var(--spore-coral);
+  }
+  & .panel-suggestions button:nth-child(4) {
+    --petal: var(--spore-blue);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .panel-empty .panel-empty-pause {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .panel-empty h2 span span,
+    & .panel-empty :is(p, .panel-empty-actions, .panel-suggestions) {
+      animation: panel-rise 900ms var(--ease) backwards;
+    }
+    & .panel-empty h2 span span {
+      animation-delay: calc(120ms + var(--word) * 80ms);
+    }
+    & .panel-empty p {
+      animation-delay: 380ms;
+    }
+    & .panel-empty-actions {
+      animation-delay: 460ms;
+    }
+    & .panel-suggestions {
+      animation-delay: 560ms;
+    }
+    & .panel-empty button {
+      transition:
+        background-color 160ms,
+        color 220ms,
+        transform 240ms var(--ease);
+      &:active {
+        transform: scale(0.97);
+      }
+    }
+    & .panel-suggestions button::before {
+      transition: transform 620ms var(--ease);
+    }
+    & .panel-suggestions button svg {
+      transition:
+        color 220ms,
+        transform 420ms var(--ease);
+    }
+    & .panel-suggestions button[data-lit="true"] svg {
+      transform: scale(1.16) rotate(-6deg);
+    }
   }
   & .panel-categories {
     max-width: 100%;
@@ -1192,15 +1362,6 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-  }
-  .mico-panel .panel-suggestions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .mico-panel .panel-empty-stage {
-    height: 300px;
-  }
-  .mico-panel .panel-stage-skeleton {
-    height: 576px;
   }
   .mico-panel .panel-card[data-kind="chart"] header .panel-expand {
     inset-inline-end: 30px;
@@ -1346,6 +1507,50 @@
 .mico-panel [data-slot="range-thumb"]:is(:active, :focus-within)::before {
   height: 26px;
   width: 7px;
+}
+@container panel (width < 760px) {
+  .mico-panel .panel-empty {
+    grid-template: "art" minmax(clamp(230px, 62cqw, 420px), 1fr) "copy" auto "topics" auto / minmax(0, 1fr);
+    padding: 0 clamp(14px, 4.4cqw, 32px) max(16px, env(safe-area-inset-bottom));
+    gap: 18px;
+  }
+  .mico-panel .panel-empty h2 {
+    font-size: clamp(34px, 10.4cqw, 64px);
+  }
+  .mico-panel .panel-empty p {
+    max-width: 44ch;
+    margin-top: 12px;
+  }
+  .mico-panel .panel-empty-actions {
+    margin-top: 18px;
+  }
+  .mico-panel .panel-suggestions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mico-panel .panel-suggestions button {
+    gap: 10px;
+    min-height: 58px;
+    padding: 10px 12px;
+    border-radius: 16px;
+    & svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+  .mico-panel .panel-stage-skeleton {
+    height: 160px;
+  }
+}
+@container panel (width < 430px) {
+  .mico-panel .panel-empty-actions:has(button + button) {
+    display: grid;
+    grid-template-columns: 1.32fr 1fr;
+  }
+  .mico-panel .panel-empty-actions button {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
 }
 .mico-panel .panel-stage-skeleton {
   position: relative;
