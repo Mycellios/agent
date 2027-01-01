@@ -274,6 +274,7 @@ export async function readJarvis(
   now: Date,
   previous?: ProactiveEventSnapshot,
   review?: { keys: string[]; since?: string },
+  consent?: () => Promise<void>,
 ) {
   const { mcp } = deps;
   if (!mcp?.oauthConnected) throw Error("Missing OAuth connector");
@@ -297,6 +298,7 @@ export async function readJarvis(
   const oauthConnected = mcp.oauthConnected.bind(mcp);
   const guard = async () => {
     signal.throwIfAborted();
+    await consent?.();
     const current = await jarvisAccount(deps.prisma, scope, source);
     if (current?.hash !== hash || !(await oauthConnected(current.server, context)))
       throw Error("Grant changed");

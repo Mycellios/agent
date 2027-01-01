@@ -166,16 +166,49 @@ export async function saveSessionToken(token: string) {
   if (generation === sessionGeneration) publishSessionGeneration();
 }
 
+// One encrypted preference record can survive a server switch. Serialize its
+// writes and erasure with session changes so a late write cannot undo sign-out.
+const FOLLOW_UP_SNAPSHOT = "mycellios.follow-up-profile-v2";
+let snapshotInvalid = false;
+
+export function readFollowUpSnapshot(): Promise<string | null> {
+  return enqueueScopeWrite(async () =>
+    snapshotInvalid ? null : SecureStore.getItemAsync(FOLLOW_UP_SNAPSHOT),
+  );
+}
+
+export function writeFollowUpSnapshot(generation: number, value: string) {
+  if (generation !== sessionGeneration) return Promise.resolve();
+  return enqueueScopeWrite(async () => {
+    if (!value) {
+      snapshotInvalid = true;
+      try {
+        await SecureStore.deleteItemAsync(FOLLOW_UP_SNAPSHOT);
+      } catch {
+        await SecureStore.setItemAsync(FOLLOW_UP_SNAPSHOT, "");
+      }
+      return;
+    }
+    if (generation !== sessionGeneration) return;
+    await SecureStore.setItemAsync(FOLLOW_UP_SNAPSHOT, value);
+    snapshotInvalid = false;
+  });
+}
+
 /** Clears the session. Returns false only when SecureStore could neither delete nor overwrite. */
-export async function clearSessionToken(): Promise<boolean> {
+export async function clearSessionToken(reason: "sign-out" | "server-switch" = "sign-out"): Promise<boolean> {
   const generation = ++sessionGeneration;
   publishSessionGeneration(false);
   sessionInvalidated = true;
   sessionFallback = undefined;
   const clearingScope = invalidateSessionCaches();
   const clearingToken = clearStoredSessionToken(generation);
+  const clearingSnapshot = reason === "sign-out"
+    ? writeFollowUpSnapshot(generation, "").catch(() => undefined)
+    : undefined;
   await stopLiveNotifications(true).catch(() => undefined);
   const tokenCleared = await clearingToken;
+  await clearingSnapshot;
   await clearingScope;
   if (generation === sessionGeneration) publishSessionGeneration();
   return tokenCleared;

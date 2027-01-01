@@ -418,7 +418,7 @@ export function ModelRoleSettings({
         <div data-slot="settings-group-content" className="rk-model-mode">
           <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
             <span className="text-sm">{title}</span>
-            <div role="group" aria-label={title} className="flex rounded-lg bg-muted p-1">
+            <fieldset aria-label={title} className="rk-model-choices flex min-w-0 rounded-lg border-0 bg-muted p-1">
               {[true, false].map(value => (
                 <Button key={String(value)} size="sm" variant="ghost"
                   className="flex-1 rounded-md px-3 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
@@ -430,7 +430,7 @@ export function ModelRoleSettings({
                   {value ? t`Automatic` : t`Custom`}
                 </Button>
               ))}
-            </div>
+            </fieldset>
           </div>
           {settings && read.data && automatic ? (
             <p className="px-3 pb-2 text-[13px] leading-[17px] text-muted-foreground">

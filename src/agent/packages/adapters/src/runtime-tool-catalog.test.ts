@@ -14,6 +14,14 @@ const definition = (name: string): ConnectorTool => ({
 });
 
 describe("runtime schema catalog", () => {
+  it("keeps private follow-ups ready only when the current turn has them", () => {
+    const visible = (names: string[]) => new RuntimeToolCatalog(names.map(definition), {
+      wireName: tool => tool.name, pendingTools: () => new Set(), onDemand: true, accept: () => undefined,
+    }).definitionsForModel().map(tool => tool.name);
+    expect(visible(["proactivity_items", "shell"])).toContain("proactivity_items");
+    expect(visible(["shell"])).not.toContain("proactivity_items");
+  });
+
   it("keeps pending and eager calls on the compact page and adds only requested schemas on load", () => {
     const tools = ["shell", "write_file", "computer_act", "read_file", "browser_act"].map(definition);
     const catalog = new RuntimeToolCatalog(tools, {

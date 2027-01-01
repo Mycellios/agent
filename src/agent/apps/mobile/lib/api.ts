@@ -322,7 +322,7 @@ async function clearCredentialsForEndpointChange(): Promise<
       result: { ok: false, error: t("Could not clear the previous server session") },
     };
   }
-  const sessionCleared = await clearSessionToken();
+  const sessionCleared = await clearSessionToken("server-switch");
   cachedSpaceId = "";
   bumpSpaceSelectionGeneration();
   const spaceCleared = await clearStoredValue(SPACE_KEY);
@@ -791,6 +791,7 @@ export async function rpc<T>(
     timeoutMs?: number | null;
     requestContext?: ApiRequestContext;
     skipSpaceAuthRecovery?: boolean;
+    rejectRedirects?: boolean;
   } = {},
 ): Promise<T> {
   const requestSpaceGeneration = spaceSelectionGeneration;
@@ -856,6 +857,7 @@ export async function rpc<T>(
           ...correlation,
         },
         body: JSON.stringify({ json: body }),
+        ...(options.rejectRedirects ? { redirect: "error" as const } : {}),
         signal: controller.signal,
       });
     } catch (error) {

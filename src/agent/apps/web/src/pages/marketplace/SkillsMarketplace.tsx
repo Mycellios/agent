@@ -31,7 +31,13 @@ import { errorText } from "../../lib/user-error";
 import { groupByCategory, matches, type Recipe, recipeContent, SKILL_RECIPES } from "./catalog";
 import { CategoryName } from "./parts";
 
-export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
+export function SkillsMarketplace({
+  bots,
+  activeBotId,
+}: {
+  bots: Bot[];
+  activeBotId?: string | undefined;
+}) {
   const { t } = useLingui();
   const client = useSpaceRpc();
   const queries = useSpaceQueries();
@@ -58,6 +64,19 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
   // A learned-skill note links here with ?skill=<id>; open it once and drop the parameter.
   const [params, setParams] = useSearchParams();
   const linkedSkill = params.get("skill");
+  const suggest = params.get("suggest");
+  const proactivity = t`Proactivity`;
+  // Keep the search editable and the version choice explicit. Entering here
+  // never installs a recipe or changes a Mico's pinned skills.
+  useEffect(() => {
+    if (suggest !== "proactivity" || linkedSkill) return;
+    const next = new URLSearchParams(params);
+    next.delete("suggest");
+    setParams(next, { replace: true });
+    setQuery(proactivity);
+    setFilter("all");
+    setBotId(bots.find((bot) => bot.id === activeBotId)?.id ?? "");
+  }, [suggest, linkedSkill, params, setParams, proactivity, bots, activeBotId]);
   useEffect(() => {
     if (!linkedSkill) return;
     const next = new URLSearchParams(params);
@@ -164,9 +183,20 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
       await refresh();
     });
   }
+  const skillMatches = (name: string, description: string) => {
+    const proactive = SKILL_RECIPES.some(
+      (recipe) => recipe.proactive && recipe.name.toLowerCase() === name.toLowerCase(),
+    );
+    return matches(
+      query,
+      name,
+      description,
+      proactive ? proactivity + " proactivity proactividad" : "",
+    );
+  };
   const visibleSaved = saved.filter(
     (skill) =>
-      matches(query, skill.name, skill.description) &&
+      skillMatches(skill.name, skill.description) &&
       (filter !== "yours" || skill.source === "user") &&
       (filter !== "catalog" || skill.source !== "user"),
   );
@@ -175,9 +205,10 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
       ? []
       : SKILL_RECIPES.filter(
           (recipe) =>
-            matches(query, recipe.name, recipe.description) &&
+            skillMatches(recipe.name, recipe.description) &&
             !saved.some((skill) => skill.name.toLowerCase() === recipe.name.toLowerCase()),
         );
+  const reviews = query.trim() === proactivity && filter === "all";
   const icons = {
     code: Code2,
     design: Palette,
@@ -193,9 +224,11 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
           <h1>
             <Trans>Skills</Trans>
           </h1>
-          <p>
-            <Trans>Instructions that teach a Mico a task or a tool.</Trans>
-          </p>
+          {!reviews && (
+            <p>
+              <Trans>Instructions that teach a Mico a task or a tool.</Trans>
+            </p>
+          )}
         </div>
         <fieldset className="rk-segments" aria-label={t`Skill source`}>
           {[
@@ -224,29 +257,29 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            ++generation.current;
-            setEditor({
-              skill: null,
-              content:
-                "---\nname: my-skill\ndescription: Describe when to use this skill.\n---\n\n",
-            });
-            setHistory([]);
-            setDeleting(false);
-            setError("");
-            setNotice("");
-          }}
-        >
-          <Plus size={14} />
-          <Trans>Create skill</Trans>
-        </Button>
+        {!reviews && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              ++generation.current;
+              setEditor({
+                skill: null,
+                content:
+                  "---\nname: my-skill\ndescription: Describe when to use this skill.\n---\n\n",
+              });
+              setHistory([]);
+              setDeleting(false);
+              setError("");
+              setNotice("");
+            }}
+          >
+            <Plus size={14} />
+            <Trans>Create skill</Trans>
+          </Button>
+        )}
       </div>
-      {list.isPending ? (
-        <LoadingSkeleton layout="cards" />
-      ) : null}
+      {list.isPending ? <LoadingSkeleton layout="cards" /> : null}
       {list.isError ? (
         <div role="alert" className="rk-market-error">
           <Trans>Could not load skills</Trans>
@@ -260,47 +293,47 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
           {error}
         </p>
       ) : null}
-      <section className="rk-market-group">
-        <h2>
-          <Trans>Your skills</Trans>
-          <span>{visibleSaved.length}</span>
-        </h2>
-        {visibleSaved.length ? (
-          <div className="rk-market-rows">
-            {visibleSaved.map((skill) => (
-              <div className="rk-market-row" key={skill.id}>
-                <span className="rk-market-skill-mark">
-                  <BookOpen size={21} />
-                </span>
-                <button
-                  type="button"
-                  className="rk-market-row-copy"
-                  disabled={busy}
-                  onClick={() => void open(skill)}
-                >
-                  <strong>{skill.name}</strong>
-                  <span>{skill.description}</span>
-                </button>
-                <Button variant="secondary" disabled={busy} onClick={() => void open(skill)}>
-                  <Trans>Open</Trans>
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : !list.isPending && !list.isError ? (
-          <div className="rk-market-empty">
-            <Sparkles size={24} />
-            <div>
-              <Trans>No skills match this view yet.</Trans>
-              <p>
-                <Trans>
-                  Add one below or create your own. Shared skills are available here.
-                </Trans>
-              </p>
+      {(!query.trim() || visibleSaved.length > 0 || !recipes.length) && (
+        <section className="rk-market-group">
+          <h2>
+            <Trans>Your skills</Trans>
+            <span>{visibleSaved.length}</span>
+          </h2>
+          {visibleSaved.length ? (
+            <div className="rk-market-rows">
+              {visibleSaved.map((skill) => (
+                <div className="rk-market-row" key={skill.id}>
+                  <span className="rk-market-skill-mark">
+                    <BookOpen size={21} />
+                  </span>
+                  <button
+                    type="button"
+                    className="rk-market-row-copy"
+                    disabled={busy}
+                    onClick={() => void open(skill)}
+                  >
+                    <strong>{skill.name}</strong>
+                    <span>{skill.description}</span>
+                  </button>
+                  <Button variant="secondary" disabled={busy} onClick={() => void open(skill)}>
+                    <Trans>Open</Trans>
+                  </Button>
+                </div>
+              ))}
             </div>
-          </div>
-        ) : null}
-      </section>
+          ) : !list.isPending && !list.isError ? (
+            <div className="rk-market-empty">
+              <Sparkles size={24} />
+              <div>
+                <Trans>No skills match this view yet.</Trans>
+                <p>
+                  <Trans>Add one below or create your own. Shared skills are available here.</Trans>
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
       {groupByCategory(recipes, (recipe) => recipe.category).map((group) => {
         const Icon = icons[group.id];
         return (
@@ -311,6 +344,28 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
             </h2>
             <div className="rk-market-rows">
               {group.items.map((recipe) => {
+                if (recipe.proactive)
+                  return (
+                    <div key={recipe.id} data-testid="review-skill" className="min-w-0">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-auto min-h-11 w-full justify-between gap-3 px-2 py-2"
+                        onClick={() => void install(recipe)}
+                        disabled={busy || list.isPending || list.isError}
+                      >
+                        <span className="min-w-0 whitespace-normal text-start">
+                          <strong className="block font-medium">{recipe.name}</strong>
+                          <span className="block text-[13px] font-normal text-muted-foreground">
+                            {recipe.description}
+                          </span>
+                        </span>
+                        <span className="text-sm font-normal text-muted-foreground">
+                          <Trans>Open</Trans>
+                        </span>
+                      </Button>
+                    </div>
+                  );
                 const installed = saved.some(
                   (skill) => skill.name.toLowerCase() === recipe.name.toLowerCase(),
                 );
@@ -485,9 +540,7 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
               {error}
             </p>
           ) : null}
-          {busy ? (
-            <LoadingSkeleton layout="detail" rows={2} />
-          ) : null}
+          {busy ? <LoadingSkeleton layout="detail" rows={2} /> : null}
         </DialogContent>
       </Dialog>
     </section>

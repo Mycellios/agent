@@ -2,7 +2,6 @@
 .rk-settings-detail {
   --settings-measure: 880px;
   --settings-gutter: 24px;
-  --settings-switch-on: rgb(47 117 195);
 }
 .rk-settings-intro {
   max-width: var(--settings-measure);
@@ -140,7 +139,7 @@
 .rk-settings-page .rk-model-options > * + * {
   border-top: 1px solid var(--border);
 }
-.rk-settings-page .rk-model-mode [role="group"] {
+.rk-settings-page .rk-model-mode .rk-model-choices {
   max-width: 100%;
   border-radius: 20px;
   padding: 3px;
@@ -320,16 +319,17 @@
   background: color-mix(in srgb, var(--foreground) 16%, var(--card));
 }
 .rk-settings-page [data-slot="switch"][aria-checked="true"] {
-  background: var(--settings-switch-on);
+  background: var(--primary);
 }
 .rk-settings-page [data-slot="switch-thumb"] {
   width: 16px;
   height: 16px;
-  background: white;
+  background: var(--background);
   translate: 0;
   box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
 }
 .rk-settings-page [data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+  background: var(--primary-foreground);
   translate: 20px;
 }
 .rk-settings-page [data-slot="switch"][aria-checked="true"]:dir(rtl) [data-slot="switch-thumb"] {
@@ -396,8 +396,8 @@
       :has(> .rk-setting-line > .rk-setting-control > [role="switch"]:first-child)
     )
     > .rk-setting-line {
-    flex-wrap: nowrap;
-    gap: 14px;
+    flex-wrap: var(--settings-inline-wrap, nowrap);
+    gap: var(--settings-inline-gap, 14px);
   }
 
   .rk-settings-page
@@ -408,9 +408,9 @@
     > .rk-setting-line
     > .rk-setting-control:last-child:not(:first-child) {
     flex: 0 0 auto;
-    max-width: 55%;
+    max-width: var(--settings-inline-max, 55%);
   }
-  .rk-settings-page .rk-model-mode [role="group"] {
+  .rk-settings-page .rk-model-mode .rk-model-choices {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
     width: 100%;
@@ -679,7 +679,7 @@
     white-space: normal;
     max-width: 100%;
   }
-  .rk-settings-page .rk-model-mode [role="group"] > button {
+  .rk-settings-page .rk-model-mode .rk-model-choices > button {
     min-height: 44px;
     min-width: 0;
     height: auto;
@@ -756,5 +756,89 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
     width: 100%;
+  }
+}
+
+/* Disclosures contain several rows. Inset the whole group once, like a single settings row. */
+.rk-proactivity [data-slot="settings-group-content"] > [data-slot="disclosure"],
+.rk-proactivity [data-slot="disclosure"] [data-slot="settings-group-content"] {
+  padding-inline: 12px;
+}
+.rk-proactivity [data-slot="disclosure"] fieldset > legend,
+.rk-proactivity [data-slot="disclosure"] .rk-settings-row {
+  padding-inline: 0;
+}
+.rk-proactivity [data-slot="disclosure"] > button[aria-expanded] {
+  overflow-wrap: anywhere;
+}
+.rk-proactivity [data-slot="select-trigger"] {
+  max-width: 100%;
+}
+.rk-proactivity [data-slot="button"] {
+  min-height: 34px;
+  max-width: 100%;
+}
+.rk-proactivity [data-slot="disclosure"] > button {
+  min-width: 0;
+  max-width: 100%;
+}
+@container settings-shell (width < 48rem) {
+  .rk-settings-page .rk-proactivity :is([data-slot="button"], [data-slot="disclosure"] > button) {
+    min-height: 44px;
+  }
+  .rk-proactivity [data-slot="button"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+  .rk-proactivity .rk-setting-control {
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-proactivity :is([data-slot="button"], [role="switch"], [role="switch"] *) {
+    transition: none;
+  }
+}
+.rk-settings-page .rk-proactivity .rk-settings-row[data-layout="inline"] .rk-alert-hours [data-slot="select-trigger"] {
+  width: 5.25rem;
+  min-width: 0;
+  flex: none;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+}
+@container settings (max-width: 560px) {
+  .rk-proactivity .rk-settings-row[data-layout="inline"]:has([data-slot="select-trigger"]) {
+    --settings-inline-max: 67%;
+  }
+  .rk-proactivity .rk-settings-row[data-layout="inline"]:has(.rk-alert-hours) {
+    --settings-inline-max: 100%;
+  }
+  .rk-settings-page
+    .rk-proactivity
+    .rk-settings-row[data-layout="inline"]
+    [data-slot="select-trigger"]:not(.rk-alert-hours *) {
+    width: 10.5rem;
+    min-height: 44px;
+    height: auto;
+  }
+}
+@container settings-shell (width < 48rem) {
+  .rk-proactivity [data-slot="switch"]::after {
+    inset-block: -14px;
+    inset-inline: -7px;
+  }
+}
+@container settings (width < 328px) {
+  .rk-proactivity .rk-settings-row[data-layout="inline"]:has([data-slot="select-trigger"]) {
+    --settings-inline-wrap: wrap;
+    --settings-inline-gap: 8px;
+  }
+  .rk-settings-page
+    .rk-proactivity
+    .rk-settings-row[data-layout="inline"]:has([data-slot="select-trigger"])
+    > .rk-setting-line
+    > .rk-setting-label {
+    min-width: min-content;
   }
 }

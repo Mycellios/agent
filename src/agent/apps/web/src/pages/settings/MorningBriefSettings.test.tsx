@@ -181,3 +181,17 @@ it("locks the time and days while the sending Mico answers with a CLI, and says 
   expect((control("Time") as HTMLSelectElement).disabled).toBe(false);
   expect(el.textContent).not.toContain("to change the time or days");
 });
+
+it("does not repeat the alert zone unless the morning brief follows another clock", async () => {
+  mocked.client = {
+    morningBrief: { status: async () => state({ timezone: "Europe/Madrid" }) },
+  } as unknown as RpcClient;
+  await act(async () =>
+    root.render(<MorningBriefSettings bots={bots} compact alertZone="Europe/Madrid" />),
+  );
+  expect(el.textContent).not.toContain("Time zone: Europe/Madrid");
+  await act(async () =>
+    root.render(<MorningBriefSettings bots={bots} compact alertZone="America/Mexico_City" />),
+  );
+  expect(el.textContent).toContain("Time zone: Europe/Madrid");
+});

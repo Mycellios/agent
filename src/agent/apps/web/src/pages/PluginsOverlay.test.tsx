@@ -714,7 +714,7 @@ it("shows no Composio hint for an unrelated search, and lists the matching app t
   await mount();
   await search("zzzz");
   expect(byId("composio-search-hint")).toBeNull();
-  expect(host.textContent).toContain("No apps match your search.");
+  await vi.waitFor(() => expect(host.textContent).toContain("No apps match your search."));
   await act(async () => root!.unmount()); root = undefined; host.remove();
   api.mcp.servers.list.mockResolvedValue([connectedComposio]);
   const onStartChat = vi.fn();
@@ -766,4 +766,25 @@ it("browses every Composio app and finds Google Sheets even by 'gsheet', asking 
   expect(rows[0]!.textContent).toContain("Google Sheets");
   await act(async () => (rows[0]!.querySelector("button") as HTMLButtonElement).click());
   expect(onStartChat).toHaveBeenCalledWith("Connect Google Sheets through my Composio account.");
+});
+
+it.each([
+  ["discover-mail", "Gmail"],
+  ["discover-calendar", "Google Calendar"],
+])("opens %s without starting a connection", async (initialIntegration, first) => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  const onStartChat = vi.fn(),
+    onInitialIntegrationOpened = vi.fn();
+  await mount({ initialIntegration, onInitialIntegrationOpened, onStartChat });
+  await vi.waitFor(() => expect(byId("composio-app-row")?.textContent).toContain(first));
+  expect(onInitialIntegrationOpened).toHaveBeenCalledOnce();
+  expect(onStartChat).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("No apps match your search.");
+  expect(byId("connection-tile-composio-connect")).toBeNull();
+  expect(host.textContent).not.toContain("Procore");
+  const outlook = [...host.querySelectorAll('[data-testid="composio-app-row"]')].find((row) =>
+    row.textContent?.includes("Outlook"),
+  );
+  await act(async () => outlook!.querySelector("button")!.click());
+  expect(onStartChat).toHaveBeenCalledWith("Connect Outlook through my Composio account.");
 });

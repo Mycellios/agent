@@ -1,3 +1,4 @@
+import { resumeFollowUpSync } from "../../lib/follow-up-origins";
 import { useEffect, useRef } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { toast } from "@mycellios/ui-web";
@@ -24,6 +25,28 @@ export function SuggestionToasts({
   const unread = JSON.stringify(
     bots.map((b) => [b.spaceId, b.unread, b.unreadCount]),
   );
+  const spaceId = bots[0]?.spaceId;
+  useEffect(() => {
+    if (!userId || !spaceId) return;
+    const controller = new AbortController();
+    let running = false;
+    const sync = () => {
+      if (running || controller.signal.aborted) return;
+      running = true;
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]);
+      void resumeFollowUpSync(rpcForSpace(spaceId),userId,signal).then(changed => {
+        if (changed && !signal.aborted) window.dispatchEvent(new Event("mycellios:follow-up-profile"));
+      }).catch(()=>undefined).finally(() => { running = false; });
+    };
+    sync();
+    window.addEventListener("online",sync);
+    window.addEventListener("focus",sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online",sync);
+      window.removeEventListener("focus",sync);
+    };
+  },[spaceId,userId]);
   const shown = useRef(new Set<string>());
   const native = useRef(new Set<string>());
   useEffect(() => {

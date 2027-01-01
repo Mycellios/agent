@@ -10,20 +10,35 @@ export type MicoBackupKey = z.infer<typeof MicoBackupKey>;
 export const ProactiveFrequency = z.enum(["hourly", "every_4h", "twice_daily", "daily"]);
 export type ProactiveFrequency = z.infer<typeof ProactiveFrequency>;
 export const PROACTIVE_FOCUS_MAX_LENGTH = 200;
-export const ProactiveEventSource = z.enum(["gmail", "calendar"]);
+export const ProactiveEventSource = z.enum([
+  "gmail",
+  "calendar",
+  "outlook_mail",
+  "outlook_calendar",
+]);
 export type ProactiveEventSource = z.infer<typeof ProactiveEventSource>;
 export const JarvisSource = z.enum(["jmail", "jchat"]);
 export type JarvisSource = z.infer<typeof JarvisSource>;
 export const LookEventSource = z.union([ProactiveEventSource, JarvisSource]);
 export type LookEventSource = z.infer<typeof LookEventSource>;
 const JarvisSources = z.array(JarvisSource).max(2).refine(sources => new Set(sources).size === sources.length);
-const ProactiveEventSources = z.array(ProactiveEventSource).max(2)
+export const PROACTIVE_EVENT_SOURCE_LIMIT = 4;
+export const PROACTIVE_EVENT_ACCOUNT_LIMIT = 16;
+const AccountId = z.string().regex(/^[a-f0-9]{128}$/);
+export const ProactiveEventAccount = z.object({ source: ProactiveEventSource, accountId: AccountId }).strict();
+export type ProactiveEventAccount = z.infer<typeof ProactiveEventAccount>;
+const EventAccounts = z.array(ProactiveEventAccount).max(PROACTIVE_EVENT_ACCOUNT_LIMIT)
+  .refine(rows => new Set(rows.map(row => row.source + row.accountId)).size === rows.length);
+const ProactiveEventSources = z
+  .array(ProactiveEventSource)
+  .max(PROACTIVE_EVENT_SOURCE_LIMIT)
   .refine((sources) => new Set(sources).size === sources.length, "Duplicate event source");
 export const PROACTIVE_EVENT_FILTER_MAX_LENGTH = 200;
 const ProactiveEventFilter = z.string().max(PROACTIVE_EVENT_FILTER_MAX_LENGTH);
 export const ProactiveRecentEvent = z.object({
   at: z.string().datetime(),
   source: LookEventSource,
+  accountId: AccountId.optional(),
   outcome: z.enum(["baseline", "changed", "unchanged", "unavailable", "filtered"]),
 });
 export type ProactiveRecentEvent = z.infer<typeof ProactiveRecentEvent>;
@@ -39,8 +54,11 @@ export type ProactivePausedReason = z.infer<typeof ProactivePausedReason>;
 export const ProactiveSetting = z.object({
   enabled: z.boolean(),
   every: ProactiveFrequency,
+  /** Consent to changes in selected sources alone never grants a general scheduled turn. */
+  eventsOnly: z.literal(true).optional(),
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
   eventSources: ProactiveEventSources.optional(),
+  eventAccounts: EventAccounts.optional(),
   jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
   pausedReason: ProactivePausedReason.optional(),
@@ -134,6 +152,31 @@ export type FollowUpSettings = z.infer<typeof FollowUpSettings>;
 export const DEFAULT_FOLLOW_UP_SETTINGS: FollowUpSettings = {
   enabled: true, commitment: true, waiting: true, goal: true, idea: false, startHour: 9, endHour: 19,
 };
+export const FOLLOW_UP_TOPICS = ["commitment", "waiting", "goal", "idea"] as const;
+
+// Pausing remembers the previous selection. A specific topic chosen while
+// paused starts just that topic, while the master switch restores the set.
+export function toggleFollowUp(
+  settings: FollowUpSettings,
+  key: "enabled" | (typeof FOLLOW_UP_TOPICS)[number],
+  enabled: boolean,
+): FollowUpSettings {
+  const hasTopics = (value: FollowUpSettings) => FOLLOW_UP_TOPICS.some((topic) => value[topic]);
+  if (key === "enabled") {
+    if (enabled && !hasTopics(settings))
+      return {
+        ...DEFAULT_FOLLOW_UP_SETTINGS,
+        startHour: settings.startHour,
+        endHour: settings.endHour,
+      };
+    return { ...settings, enabled };
+  }
+  if (!settings.enabled && !enabled) return settings;
+  const next = { ...settings, enabled: true };
+  if (!settings.enabled) for (const topic of FOLLOW_UP_TOPICS) next[topic] = false;
+  next[key] = enabled;
+  return hasTopics(next) ? next : { ...settings, enabled: false };
+}
 export const LocalMemoryReviewPolicy = z.object({
   enabled: z.boolean(), interval: z.union([z.literal(10), z.literal(20), z.literal(40)]),
   dailyLimitMicrounits: z.number().int().min(0).max(100_000),
@@ -174,6 +217,13 @@ export const MicoDefaults = z.object({
   pendingBackupDailyMicros: PendingBackupLimit,
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
+  /** Written by Assistance, independently of legacy topic and schedule updates. */
+  followUpAlerts: z.literal(false).optional(),
+  followUpProfileAt: z.number().int().nonnegative().optional(),
+  followUpZone: z.string().max(100).optional(),
+  planStops: z.array(z.string().length(64)).max(100).optional(),
+  planFeedback: z.array(z.object({key:z.string().length(64),later:z.number().optional(),useful:z.boolean().optional(),dismissed:z.boolean().optional(),done:z.literal(true).optional()})).max(100).optional(),
+  followUpPins: z.array(z.string().length(64)).max(100).optional(),
   followUps: FollowUpSettings.optional(), memoryReview: LocalMemoryReviewPolicy.optional(),
   /** Unset means DEFAULT_SKILL_LEARNING_MODE; it rides on memoryReview and stops with it. */
   skillLearning: SkillLearningMode.optional(),
@@ -216,6 +266,13 @@ export const ProactiveLookState = z.object({
   eventSources: ProactiveEventSources.optional(),
   jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
+  /** An older host only understands Gmail and Google Calendar. */
+  supportedEventSources: z.array(ProactiveEventSource).optional(),
+  /** Absent on older hosts. An assignment is not proof that the provider is online. */
+  legacySources: ProactiveEventSources.optional(),
+  accountOptions: z.array(ProactiveEventAccount.extend({ label: z.string(), checked: z.boolean(), available: z.boolean() })).optional(),
+  sourceOptions: z.array(ProactiveEventSource).optional(),
+  eventsOnly: z.boolean().optional(),
   jarvisAvailable: JarvisSources.optional(),
   jarvisName: z.string().optional(),
   recentEvents: z.array(ProactiveRecentEvent).max(20).optional(),
@@ -225,23 +282,72 @@ export const ProactiveLookState = z.object({
   dailyLimit: z.number().int().positive(),
   routineId: z.string().nullable(),
   nextRunAt: z.string().nullable(),
+  /** Existing schedules can follow a different zone from the device. */
+  timezone: z.string().optional(),
   /** The saved preferences could not be read, so nothing is changed until they are fixed. */
   unreadable: z.boolean(),
 });
 export type ProactiveLookState = z.infer<typeof ProactiveLookState>;
 export const ProactiveLookUpdate = z.object({
+  includeAccounts: z.boolean().optional(),
   botId: z.string().min(1).max(200),
+  /** Change a single permission against the current list under the Mico lock. */
+  watch: z.object({ source: ProactiveEventSource, accountId: AccountId.optional(), enabled: z.boolean(), legacyOnly: z.literal(true).optional() }).strict().refine(row => !row.legacyOnly || (!row.accountId && !row.enabled)).optional(),
+  onlyIfNew: z.literal(true).optional(),
   enabled: z.boolean().optional(),
   every: ProactiveFrequency.optional(),
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
   eventSources: ProactiveEventSources.optional(),
   jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
-}).strict().refine((value) => value.enabled !== undefined || value.every !== undefined || value.focus !== undefined ||
+}).strict().refine((value) => !value.watch || Object.keys(value).every((key) => key === "botId" || key === "watch" || key === "includeAccounts"))
+  .refine((value) => !value.onlyIfNew || (
+  value.enabled === true && value.every === "daily" && value.focus === undefined &&
+  value.jarvisSources === undefined && value.eventSources === undefined && value.eventFilter === undefined
+)).refine((value) => value.watch !== undefined || value.enabled !== undefined || value.every !== undefined || value.focus !== undefined ||
   value.jarvisSources !== undefined || value.eventSources !== undefined || value.eventFilter !== undefined, {
   message: "Nothing to update",
 });
 export type ProactiveLookUpdate = z.infer<typeof ProactiveLookUpdate>;
+
+/** Only assigned sources and existing consents (including disconnected ones) are shown.
+ * Hosts without single-source updates can still revoke a previous consent. */
+export function proactiveConnectionChoices(state: ProactiveLookState, paused = false) {
+  const active = state.eventSources ?? [];
+  const existing = !!state.routineId && (!state.eventsOnly || active.length > 0 || !!state.jarvisSources?.length);
+  const needsResume = existing && !state.enabled;
+  const options = state.accountOptions;
+  const sources: { source: ProactiveEventSource; accountId?: string; label?: string; checked: boolean; unavailable: boolean | undefined; disabled: boolean; change: Omit<ProactiveLookUpdate, "botId"> }[] = Array.from(new Set([...(state.sourceOptions ?? []), ...active])).filter(source =>
+    !options || (state.legacySources ? state.legacySources.includes(source) : active.includes(source) && !options.some(option => option.source === source && option.checked))
+  ).map((source) => {
+    const checked = active.includes(source);
+    return {
+      source,
+      checked,
+      unavailable:
+        checked &&
+        ((state.sourceOptions && !state.sourceOptions.includes(source)) ||
+          state.recentEvents?.find((event) => event.source === source)?.outcome === "unavailable"),
+      disabled:
+        state.unreadable ||
+        (!checked &&
+          (paused ||
+            !state.available ||
+            needsResume ||
+            active.length >= PROACTIVE_EVENT_SOURCE_LIMIT)),
+      change: state.sourceOptions
+        ? { watch: { source, enabled: !checked, ...(options && checked ? { legacyOnly: true as const } : {}) } }
+        : { eventSources: active.filter((s) => s !== source) },
+    };
+  });
+  for (const { source, accountId, label, checked, available } of options ?? []) {
+    sources.push({ source, accountId, label, checked, unavailable: !available,
+      disabled: state.unreadable || (!checked && (!available || paused || !state.available || needsResume ||
+        (options?.filter(row => row.checked).length ?? 0) >= PROACTIVE_EVENT_ACCOUNT_LIMIT)),
+      change: { watch: { source, accountId, enabled: !checked } } });
+  }
+  return { showSchedule: existing && (!state.eventsOnly || needsResume), sources };
+}
 
 /** Why the morning brief is not sending right now, although it is on. */
 export const MorningBriefPausedReason = z.enum(["inactive", "no_timezone", "engine"]);

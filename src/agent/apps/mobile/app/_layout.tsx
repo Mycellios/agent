@@ -82,6 +82,7 @@ import {
   trackMobileStartup,
 } from "../lib/startup";
 import { capTextScaling } from "../lib/text-scale";
+import { startFollowUpSync } from "../lib/follow-up-sync";
 import { startUnsentSends } from "../lib/unsent-sends";
 import { InboxPane } from "./index";
 
@@ -298,7 +299,12 @@ function LayoutContent() {
 
   useEffect(() => {
     if (!ready) return;
-    return startUnsentSends();
+    const stopSends = startUnsentSends();
+    const stopSync = startFollowUpSync();
+    return () => {
+      stopSync();
+      stopSends();
+    };
   }, [ready]);
 
   useEffect(() => watchForegroundUpdates(), []);

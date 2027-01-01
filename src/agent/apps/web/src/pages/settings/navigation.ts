@@ -36,20 +36,21 @@ export const settingsKeywords: Record<string, string> = {
   profile:
     "profile account name email password passkeys sso security delete usage cost tokens balance credits activity streak calendar statistics share models messages export download data perfil cuenta nombre correo contraseña seguridad eliminar uso costes consumo creditos saldo actividad racha calendario estadisticas compartir modelos mensajes exportar descargar datos",
   proactivity:
-    "proactivity proactive follow up follow-up followups spending daily limit credits suggestions private alerts timing time zone topics sources private chats gmail github drafts mailbox checks composio primary mico reminders history proactividad proactivo seguimientos seguimiento límite diario gasto créditos sugerencias alertas privadas horario zona horaria temas fuentes chats privados borradores correo buzón comprobaciones principal recordatorios historial",
+    "proactivity proactive follow up follow-up followups spending daily limit credits suggestions private alerts timing time zone topics sources chats gmail github drafts mailbox checks composio primary mico reminders history proactividad proactivo seguimientos seguimiento límite diario gasto créditos sugerencias alertas privadas horario zona horaria temas fuentes privados borradores correo buzón comprobaciones principal recordatorios historial follow-ups looks deadlines calendar email outlook apps connections skills routines workflows morning brief open loops evening check matinal informe mañana asuntos revisión vespertina mirada proactiva revisiones pendientes calendario conexiones habilidades rutinas flujos avisos resumen jmail jchat jarvis pending items",
   notifications:
     "notifications alerts permission previews sound pause completion task click notificaciones avisos alertas permisos vista previa sonido pausa finalizacion tarea clic",
   "chat-apps":
     "chat apps messaging whatsapp telegram slack discord imessage sms connect number phone mensajeria mensajes conectar numero telefono aplicaciones chat",
   agents:
-    "agents micos proactive look morning brief open loops evening check resumen matinal informe mañana asuntos pendientes revisión vespertina mirada proactiva skills marketplace bots models connections queue steer instructions modelos conexiones mensajes tarea cola instrucciones habilidades scripts automation automatizacion plan nuevos chats commits coauthor language idioma preferences preferencias",
+    "agents micos reviews reminders recordatorios revisiones skills marketplace bots models connections queue steer instructions modelos conexiones mensajes tarea cola instrucciones habilidades scripts automation automatizacion plan nuevos chats commits coauthor language idioma preferences preferencias",
   models:
     "models muse qwen vast.ai credits créditos providers accounts api key oauth defaults backup reasoning tokens modelos proveedores cuentas claves predeterminado respaldo razonamiento límites",
   voice:
     "voice speech audio microphone transcription language dictation playback speed recording voices voz habla audio micrófono transcripción idioma dictado reproducción velocidad grabación voces",
   confirmations:
     "approvals permissions rules tools safety aprobaciones confirmaciones permisos reglas herramientas",
-  "space-mcp": "mcp servers integrations tools servidores integraciones herramientas",
+  "space-mcp":
+    "mcp apps gmail calendar outlook mail servers integrations tools correo calendario aplicaciones servidores integraciones herramientas",
   "archived-chats":
     "archived chats archive restore delete micos groups archivados archivo restaurar eliminar grupos",
   memory: "memory providers knowledge memoria conocimiento proveedores",
@@ -72,3 +73,20 @@ export const settingsKeywords: Record<string, string> = {
     "transfer move export import backup migrate server self-hosted passphrase transferir mover exportar importar copia migrar servidor autoalojado contraseña",
   logs: "logs execution developer registros ejecución desarrollador",
 };
+
+export type ProactivityDestination = "apps" | "skills" | "routines" | "workflows" | "mail" | "calendar" | "gmail" | "googlecalendar" | "outlook";
+export function proactivityPath(botId: string, target: ProactivityDestination) {
+  const path = "/app/" + encodeURIComponent(botId);
+  if (target === "routines" || target === "workflows") return path + "?view=" + target;
+  const params = new URLSearchParams({
+    view: "marketplace",
+    market: target === "skills" ? "skills" : "apps",
+  });
+  if (target === "skills") params.set("suggest", "proactivity");
+  else if (target !== "apps")
+    params.set(
+      "integration",
+      target === "mail" || target === "calendar" ? "discover-" + target : target,
+    );
+  return path + "?" + params.toString();
+}

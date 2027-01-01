@@ -16,7 +16,7 @@ import {
   resolveMemberMainModel,
 } from "@mycellios/adapters";
 import { getLogger } from "@mycellios/logging";
-import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
+import { MicoDefaults, DEFAULT_FOLLOW_UP_SETTINGS, normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
 import { approvalModeFromPreference, approvalPreferenceFromMode } from "@mycellios/core";
 import {
   ApprovalRuleConflict,
@@ -127,18 +127,30 @@ export function accountRoutes(ctx: RouterContext) {
         if (!context.sessionId || !deps.webPush) return null;
         return followUpNotice(deps.prisma, context.actor, input, await deps.webPush.settings(context.actor.userId));
       }),
+      followUpProfile: authed.preferences.followUpProfile.handler(async ({ context, input }) => {
+        const {userId,spaceId}=context.actor;
+        const membership=await deps.prisma.spaceMember.findFirst({where:{userId,spaceId,role:"owner"},select:{userId:true}});
+        if(!membership) return null;
+        const user=await deps.prisma.user.findUniqueOrThrow({where:{id:userId},select:{micoDefaults:true,micoSettingsVersion:true,timezone:true}});
+        const prefs=MicoDefaults.parse(user.micoDefaults??{});
+        const settings=prefs.followUps??DEFAULT_FOLLOW_UP_SETTINGS;
+        const {startHour,endHour}=settings;
+        return {userId,revision:user.micoSettingsVersion,at:prefs.followUpProfileAt??0,alerts:prefs.followUpAlerts!==false,
+          startHour,endHour,zone:prefs.followUpZone??user.timezone??"UTC",...(input?.v===2?{settings}:{})};
+      }),
       assistance: authed.preferences.assistance.handler(({ context }) =>
-        assistanceView(deps.prisma, context.actor).catch(error => {
+        assistanceView(deps.prisma, context.actor, !!deps.mcp?.callServerTool).catch(error => {
           if (error instanceof AssistanceConflict) throw new ORPCError("FORBIDDEN");
           throw error;
         }),
       ),
-      updateAssistance: authed.preferences.updateAssistance.handler(({ context, input }) =>
-        updateAssistance(deps.prisma, deps.jobs, context.actor, input).catch(error => {
+      updateAssistance: authed.preferences.updateAssistance.handler(({ context, input }) => {
+        const callServerTool = deps.mcp?.callServerTool?.bind(deps.mcp);
+        return updateAssistance(deps.prisma, deps.jobs, context.actor, input, callServerTool ? { callServerTool } : undefined).catch(error => {
           if (error instanceof AssistanceConflict) throw new ORPCError("CONFLICT");
           throw error;
-        }),
-      ),
+        });
+      }),
       micos: authed.preferences.micos.handler(({ context }) => micoSettingsState(deps.prisma, context.actor)),
       updateMicos: authed.preferences.updateMicos.handler(({ context, input }) => updateMicoSettings(deps.prisma, context.actor, input)),
       applyBusyMode: authed.preferences.applyBusyMode.handler(({ context, input }) => applyMicoBusyMode(deps.prisma, context.actor, input.mode, (id, seq) => deps.events.notify(id, seq))),

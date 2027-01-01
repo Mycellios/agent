@@ -9,7 +9,7 @@ import { messages } from "../../src/locales/es/messages.po";
 import { ProactiveLooksSettings } from "../../src/pages/settings/ProactiveLooksSettings";
 import "../../src/styles.css";
 
-i18n.load("es", messages);
+i18n.load("es", messages as Parameters<typeof i18n.load>[1]);
 i18n.activate("es");
 const bot = { id: "b1", name: "Luna", color: "green", spaceId: "fixture" } as Bot;
 const roster = { spaceId: "fixture", bots: [bot], groups: [], tasks: [] };
@@ -30,6 +30,14 @@ const items = params.has("empty")
       { ...base, key: "look:urgent", kind: "raised_look", source: "jmail", level: "now" },
       { ...base, key: "look:later", kind: "raised_look", source: "jchat", level: "today" },
       { ...base, key: "look:combined", kind: "raised_look", source: "multiple", level: "today" },
+      {
+        ...base,
+        key: "look:outlook",
+        kind: "raised_look",
+        source: "outlook_calendar",
+        level: "today",
+      },
+      { ...base, key: "look:gmail", kind: "raised_look", source: "gmail", level: "today" },
     ];
 let prefs = {
   available: true,

@@ -1,7 +1,17 @@
 import { itinerary } from "./assistance-conflict.js";
-import { allowance, assistanceZone, journal, modelVersions, withinBudget } from "./assistance-store.js";
+import {
+  allowance,
+  fingerprint,
+  assistanceZone,
+  journal,
+  modelVersions,
+  privateMain,
+  withinBudget,
+} from "./assistance-store.js";
+import { closeDeliveredFollowUps } from "./follow-up-deliveries.js";
+import { followUpCheckIn } from "./follow-up-check-in.js";
 import { followUpModel } from "./follow-up-model.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { followUpJob, type NotificationProvider } from "@mycellios/adapter-kit";
 import {
@@ -12,17 +22,18 @@ import {
 } from "@mycellios/contracts";
 import {
   ACTIVE_RUN_STATUSES,
+  isUserProgressClientNonce,
   killSwitchOn,
   localClock,
   OPEN_LOOPS_NOTIFICATION_BODY,
   openLoopsEnabled,
   openLoopsMicoAllowed,
   OPEN_LOOPS_SOURCE,
-  zonedDateTime,
 } from "@mycellios/core";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
+  isPartialReplyClientNonce,
   Prisma,
   withTransactionRetry,
 } from "@mycellios/db";
@@ -35,7 +46,8 @@ import {
 import {
   alertTime,
   BATCH,
-  DAILY_LIMIT,
+  recordReview,
+  reviewAt,
   DAY,
   explicitPlans,
   followUpRequest,
@@ -43,8 +55,10 @@ import {
   meaningful,
   mergeFollowUps,
   State,
+  type ReviewSource,
   type Source,
 } from "./follow-up-policy.js";
+import { boundFollowUpReviewReply } from "./follow-up-prompt.js";
 
 type Deps = Omit<LocalMemoryReviewDeps, "memory"> & { notifications?: NotificationProvider };
 type Db = Prisma.TransactionClient;
@@ -55,17 +69,9 @@ const Snapshot = z.object({
   prior: z.object({ id: z.string(), text: z.string().max(240), at: z.string() }).optional(),
   before: State,
   zone: z.string(),
+  // Only owner evidence is retained for settlement and replay.
   messages: z.array(z.object({ id: z.string(), text: z.string(), at: z.string() })),
 });
-export const privateMain = {
-  groupId: null,
-  taskBotId: null,
-  externalConversationId: null,
-  memberUserId: null,
-  archivedAt: null,
-  deleteAfter: null,
-  channelMembers: { none: {} },
-} as const;
 
 export function followUpsOn() {
   return openLoopsEnabled() && killSwitchOn(process.env.MYCELLIOS_FOLLOW_UPS);
@@ -133,15 +139,31 @@ export async function access(db: Db, threadId: string, now: Date) {
   if (routine ? !routine.active : overrides.data.openLoops) return null;
   // The web client adopts the device zone on first use. Headless owners may
   // have none, in which case use the server clock without modifying their profile.
-  const selected = await journal(db, { userId, spaceId });
-  if (
-    selected &&
-    (selected.botId !== botId ||
-      selected.threadId !== threadId ||
-      selected.data.version !== (await modelVersions(db, { userId, spaceId }))(thread.bot).version)
-  )
-    return null;
-  const zone = assistanceZone(selected?.data, user.timezone, now);
+  const primary = await journal(db, { userId, spaceId });
+  const selected = primary?.botId === botId ? primary : null;
+  if (primary) {
+    if (selected ? selected.threadId !== threadId : !primary.data.includeOtherMicos) return null;
+    // A peer may follow its own private chat only while the owner's selection
+    // is valid. It never inherits the primary's sources, evidence or drafts.
+    const bot = selected
+      ? thread.bot
+      : await db.bot.findFirst({
+          where: {
+            id: primary.botId,
+            userId,
+            spaceId,
+            archivedAt: null,
+            thread: { is: { ...privateMain, id: primary.threadId, userId, spaceId } },
+          },
+          select: { id: true, agentEngine: true, modelId: true, modelProvider: true },
+        });
+    if (
+      !bot ||
+      primary.data.version !== (await modelVersions(db, { userId, spaceId }))(bot).version
+    )
+      return null;
+  }
+  const zone = defaults.data.followUpZone ?? assistanceZone(primary?.data, user.timezone, now);
   // The existing encrypted purchase journal is unique by thread, generation and sequence.
   // Non-negative generations belong to memory. The negative mirror is a separate cursor
   // for follow-ups, so a one-message check cannot consume memory or skill learning input.
@@ -153,14 +175,25 @@ export async function access(db: Db, threadId: string, now: Date) {
     memory,
     hosted: openLoopsMicoAllowed(thread.bot),
     selected,
-    notify: routine?.notify !== false && thread.bot.notifyOnFinish,
+    budget: primary && {
+      limit: primary.data.controls.limit,
+      reserve: primary.data.controls.reserve,
+    },
+    planFeedback: defaults.data.planFeedback,
+    planStops: defaults.data.planStops,
+    primaryVersion: primary?.data.version,
+    notify:
+      defaults.data.followUpAlerts !== false &&
+      (!primary || !!selected || primary.data.controls.contact) &&
+      routine?.notify !== false &&
+      thread.bot.notifyOnFinish,
     start: thread.contextStartSeq,
     next: thread.nextMessageSeq,
   };
 }
 type Access = NonNullable<Awaited<ReturnType<typeof access>>>;
 
-export async function latest(db: Db, session: Access, now: Date) {
+export async function latest(db: Db, session: Access, now: Date, mode: "live" | "list" = "live") {
   const row = await db.localMemoryReview.findFirst({
     where: { ...session.scope, status: "completed" },
     orderBy: { lastSeq: "desc" },
@@ -171,10 +204,14 @@ export async function latest(db: Db, session: Access, now: Date) {
     parsed.success && parsed.data.contextStart === session.start
       ? parsed.data
       : { contextStart: session.start, lastAlert: null, items: [] };
+  // Keep a recently missed deadline visible while it is still in the verified
+  // cursor. This grace period never starts a review, a reminder or a model turn.
+  const earliestDue = now.getTime() - (mode === "list" ? DAY : 0);
   state.items = state.items.filter(
     (i) =>
       session.settings[i.topic] &&
-      (i.due ? Date.parse(i.due) > now.getTime() : Date.parse(i.at) > now.getTime() - 7 * DAY),
+      !planStatus(session, i).feedback?.done &&
+      (!!i.restoredAt && Date.parse(i.restoredAt) > now.getTime() - 7 * DAY || (i.due ? Date.parse(i.due) > earliestDue : Date.parse(i.at) > now.getTime() - 7 * DAY)),
   );
   if (state.items.length) {
     const sources = await db.message.findMany({
@@ -189,7 +226,26 @@ export async function latest(db: Db, session: Access, now: Date) {
     const visible = new Set(sources.map((m) => m.id));
     state.items = state.items.filter((i) => visible.has(i.source));
   }
-  return { state, row };
+  const closed = await closeDeliveredFollowUps(db, session.scope, state);
+  return { state, row, closed };
+}
+
+// A peer wake is never a reason to start a review, purchase or notification.
+// Serialize with alerts and preserve paused topics and unrelated journal data.
+export async function reconcilePeerDelivery(db: Deps["prisma"], threadId: string) {
+  await withTransactionRetry(() => db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
+    const now = new Date();
+    const session = await access(tx, threadId, now);
+    if (!session) return;
+    const { row, closed, state } = await latest(tx, session, now);
+    if (!row || !closed.size) return;
+    const original = State.parse(row.result);
+    original.items = original.items.filter(item => !closed.has(item.id));
+    original.changes = state.changes;
+    if (state.drafts) original.drafts = state.drafts;
+    await tx.localMemoryReview.update({ where: { id: row.id }, data: { result: original } });
+  }));
 }
 
 async function busy(db: Db, threadId: string, now: Date) {
@@ -203,6 +259,68 @@ async function busy(db: Db, threadId: string, now: Date) {
       select: { id: true },
     })),
   );
+}
+
+const ReviewTextBlocks = z.array(z.object({ kind: z.string(), text: z.string().optional() }));
+
+export async function withFollowUpAssistantContext(
+  db: Db,
+  session: Access,
+  { messages, sequences }: { messages: Source[]; sequences: ReadonlyMap<string, number> },
+  now: Date,
+  secret: string,
+): Promise<ReviewSource[]> {
+  const preceding = messages.map((message) => (sequences.get(message.id) ?? session.start) - 1);
+  const candidates = preceding.filter((seq) => seq >= session.start && seq < session.next);
+  if (!candidates.length) return messages;
+  const { threadId, botId, userId, spaceId } = session.scope;
+  const replies = await db.message.findMany({
+    where: {
+      threadId,
+      botId,
+      role: "bot",
+      seq: { in: candidates },
+      runId: { not: null },
+      createdAt: { gte: new Date(now.getTime() - 7 * DAY) },
+    },
+    select: { seq: true, runId: true, blocks: true, clientNonce: true },
+  });
+  const finalReplies = replies.filter(({ clientNonce }) =>
+    !isPartialReplyClientNonce(clientNonce) && !isUserProgressClientNonce(clientNonce));
+  if (!finalReplies.length) return messages;
+  const runs = await db.run.findMany({
+    where: {
+      id: { in: finalReplies.flatMap(({ runId }) => runId ? [runId] : []) },
+      threadId,
+      botId,
+      userId,
+      spaceId,
+      status: "completed",
+      trigger: { in: ["user", "follow_up", "call_end"] },
+      routineId: null,
+      externalMessage: { is: null },
+      OR: [{ requestedByUserId: null }, { requestedByUserId: userId }],
+      sourceMessage: { is: {
+        threadId, role: "user", botId: null, authorUserId: null, seq: { gte: session.start },
+      } },
+    },
+    select: { id: true, sourceMessage: { select: { seq: true } } },
+  });
+  const runSources = new Map(runs.map((run) => [run.id, run.sourceMessage?.seq]));
+  const context = new Map<number, string>();
+  for (const reply of finalReplies) {
+    const sourceSeq = reply.runId ? runSources.get(reply.runId) : undefined;
+    if (sourceSeq === undefined || sourceSeq >= reply.seq) continue;
+    const blocks = ReviewTextBlocks.safeParse(reply.blocks);
+    if (!blocks.success || blocks.data.some((block) => block.kind === "voice_call")) continue;
+    const text = blocks.data.filter((block) => block.kind === "text").map((block) => block.text).join("\n");
+    const bounded = boundFollowUpReviewReply(sanitizeReviewText(text, [secret]));
+    if (bounded) context.set(reply.seq, bounded);
+  }
+  return messages.map(({ id, text, at }, index) => {
+    const reply = context.get(preceding[index]!);
+    return { id, text, at, ...(reply ? { precedingAssistantReply: reply } : {}) };
+  });
 }
 
 export async function inputs(
@@ -246,7 +364,7 @@ export async function inputs(
     for (const row of rows) {
       last = row.seq;
       if (recentLinks) sequences.set(row.id, row.seq);
-      const text = z.array(z.object({ kind: z.string(), text: z.string().optional() })).safeParse(row.blocks);
+      const text = ReviewTextBlocks.safeParse(row.blocks);
       if (!text.success) continue;
       const value = sanitizeReviewText(
         text.data
@@ -259,17 +377,47 @@ export async function inputs(
         .slice(0, 1500);
       // A short response affects pacing locally and never buys another review.
       const feedback = session.selected && /^(?:no,? )?(?:thanks|thank you|gracias)[.! ,]*$/i.test(value);
-      if (feedback ? recentLinks : meaningful(value))
+      if (feedback ? recentLinks : meaningful(value)) {
+        sequences.set(row.id, row.seq);
         messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
+      }
     }
     if (recentLinks || messages.length || rows.length < BATCH)
       return { messages, sequences, last, more: rows.length === BATCH };
   }
 }
 
-function nextAlert(state: State, session: Access, now: Date) {
+export function deliveredPlanKey(item: State["items"][number]) {
+  return fingerprint([item.id, item.source, item.evidenceHash, item.at, item.due, item.topic, item.title, item.restoredAt]);
+}
+
+// A later occurrence of a task with the same title is a new decision. Use the
+// verified source, not the model's label, as the scope of chat feedback.
+export function manualPlanKey(scope: { spaceId: string; threadId: string }, item: State["items"][number]) {
+  return fingerprint([scope.spaceId, "item", scope.threadId, item.id, item.source, item.evidenceHash, item.topic, item.due, item.restoredAt]);
+}
+
+export function planStatus(session: Access, item: State["items"][number]) {
+  const { spaceId, threadId } = session.scope;
+  const key = fingerprint([spaceId, "plan:" + fingerprint([threadId, item.id])]);
+  const manual = manualPlanKey(session.scope, item);
+  const fromList = session.planFeedback?.find(f => f.key === key);
+  const fromChat = session.planFeedback?.find(f => f.key === manual);
+  const feedback = fromChat && fromList ? {
+    ...fromList, ...fromChat, later: Math.max(fromList.later ?? 0, fromChat.later ?? 0),
+  } : fromChat ?? fromList;
+  const hidden = feedback?.done || feedback?.dismissed || session.planStops?.includes(fingerprint([spaceId, item.topic]));
+  return { feedback, hidden };
+}
+
+function nextAlert(state: State, session: Access, now: Date, unanswered: number[] = []) {
   return state.items
-    .map((item) => ({ item, when: alertTime(item, session.settings, session.zone, now, state.lastAlert) }))
+    .map((item) => {
+      const { feedback, hidden } = planStatus(session, item);
+      if (hidden) return { item, when: null };
+      const earliest=feedback?.later && feedback.later>now.getTime()?new Date(feedback.later):now;
+      return { item, when: alertTime(item, session.settings, session.zone, earliest, state.lastAlert, unanswered) };
+    })
     .filter((entry): entry is { item: State["items"][number]; when: Date } => Boolean(entry.when))
     .sort((a, b) => a.when.getTime() - b.when.getTime() || Date.parse(a.item.due!) - Date.parse(b.item.due!));
 }
@@ -278,7 +426,14 @@ async function deliver(deps: Deps, threadId: string) {
   const result = await withTransactionRetry(() =>
     deps.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
+      const initial = await access(tx, threadId, new Date());
+      if (!initial?.notify || initial.selected) return;
+      const { botId, spaceId, userId } = initial.scope;
+      // Only timestamps and reply flags cross the per-Mico boundary. Serialize
+      // delivery across the owner's Space, including the primary's offers.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId + ":" + spaceId + ":follow-up"}, 0))`;
       const now = new Date();
+      // Preferences, privacy and quiet hours may have changed while waiting.
       const session = await access(tx, threadId, now);
       if (!session?.notify || session.selected) return;
       const { state, row } = await latest(tx, session, now);
@@ -286,33 +441,63 @@ async function deliver(deps: Deps, threadId: string) {
       const due = nextAlert(state, session, now);
       if (!due[0] || due[0].when > now) return { next: due[0]?.when };
       if (await busy(tx, threadId, now)) return { next: new Date(now.getTime() + IDLE) };
-      // No outdated nudge while a correction, cancellation or delayed receipt is outstanding.
+      // No outdated check-in while a correction, cancellation or delayed receipt is outstanding.
       const unread = await inputs(tx, session, row.lastSeq, now, "");
       if (unread.messages.length) return { review: true };
-      const { botId, spaceId, userId } = session.scope;
-      const day = localClock(now, session.zone)!.date;
-      const clientNonce = "follow-up:" + day;
-      // Serialize the daily alert across this person's Micos in this Space.
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId + ":" + spaceId + ":follow-up"}, 0))`;
-      const sent = await tx.message.findFirst({
-        where: { clientNonce, role: "bot", thread: { userId, spaceId } },
-        select: { id: true },
+
+      const retained = [...new Set(due.map(({ item }) => item.source))];
+      const sources = await inputs(tx, session, session.start - 1, now, "", true, retained);
+      const sourceById = new Map(sources.messages.map(source => [source.id, source]));
+      const eligible = state.items.filter(item => {
+        const source = sourceById.get(item.source);
+        if (!source || source.at !== item.at) return false;
+        // Old local records can still be checked against the original plan text.
+        return item.evidenceHash
+          ? createHash("sha256").update(source.text).digest("hex") === item.evidenceHash
+          : item.title === source.text.slice(0, 140);
       });
-      state.lastAlert = now.toISOString();
-      if (sent) return { next: nextAlert(state, session, now)[0]?.when };
-      const lines = due
-        .filter((entry) => entry.when <= now)
-        .slice(0, 4)
-        .map(({ item }) => {
-          item.notified = true;
-          const time = localClock(new Date(item.due!), session.zone)!;
-          const hour =
-            String(Math.floor(time.minutes / 60)).padStart(2, "0") +
-            ":" +
-            String(time.minutes % 60).padStart(2, "0");
-          return (time.date === day ? "" : time.date + " ") + hour + " · " + item.title;
-        });
-      const blocks = [{ kind: "text" as const, text: lines.join("\n") }];
+      const contactTime = new Date();
+      const contacts = await tx.message.findMany({
+        where: {
+          clientNonce: { startsWith: "follow-up:" }, role: "bot", thread: { ...privateMain, userId, spaceId },
+          createdAt: { gt: new Date(contactTime.getTime() - DAY), lte: contactTime },
+        },
+        select: {
+          createdAt: true,
+          replies: {
+            where: {
+              role: "user", botId: null, authorUserId: null, thread: { ...privateMain, userId, spaceId },
+              sourceRuns: { none: { trigger: { notIn: ["user", "follow_up", "call_end"] } } },
+            },
+            select: { id: true },
+            take: 1,
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 48,
+      });
+      const unanswered = contacts.filter(c => !c.replies.length).map(c => c.createdAt.getTime());
+      if (contacts[0]) state.lastAlert = contacts[0].createdAt.toISOString();
+      const deliveryTime = new Date();
+      const planning = { ...state, items: eligible };
+      const paced = nextAlert(planning, session, deliveryTime, unanswered);
+      const group = paced.filter(entry => entry.when <= deliveryTime)
+        .sort((a, b) => Date.parse(a.item.due!) - Date.parse(b.item.due!)).slice(0, 3);
+      if (!group.length) return { next: paced[0]?.when };
+      const identities = group.map(({ item }) => [item.id, item.source, item.due]);
+      const clientNonce = "follow-up:batch:" + createHash("sha256").update(JSON.stringify(identities)).digest("hex");
+      state.lastAlert = deliveryTime.toISOString();
+      const text = followUpCheckIn(
+        group.map(({ item }) => ({
+          title: item.title,
+          due: new Date(item.due!),
+          source: sourceById.get(item.source)!.text,
+        })),
+        deliveryTime,
+        session.zone,
+      );
+      for (const { item } of group) item.notified = true;
+      const blocks = [{ kind: "text" as const, text }];
       const message = await createThreadMessageInTransaction(tx, {
         threadId,
         botId,
@@ -328,13 +513,20 @@ async function deliver(deps: Deps, threadId: string) {
         type: "thread.message.created",
         payload: { messageId: message.id, role: "bot", blocks },
       });
+      state.deliveredBatch = {
+        at: deliveryTime.getTime(),
+        keys: group.map(({ item }) => deliveredPlanKey(item)),
+      };
       await tx.localMemoryReview.update({ where: { id: row.id }, data: { result: state } });
       return {
         seq: event.seq,
         messageId: message.id,
         throughSeq: message.seq,
         scope: session.scope,
-        next: nextAlert(state, session, now)[0]?.when,
+        next: nextAlert({ ...planning, lastAlert: state.lastAlert }, session, deliveryTime, [
+          deliveryTime.getTime(),
+          ...unanswered,
+        ])[0]?.when,
       };
     }),
   );
@@ -372,10 +564,23 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
   const session = await access(db, threadId, now);
   if (!session) return "";
   const { state } = await latest(db, session, now);
-  const items = state.items.slice(-6).map(({ topic, title, due }) => ({ topic, title, due }));
+  const open = state.items.filter(item => {
+    const { feedback, hidden } = planStatus(session, item);
+    return !hidden && (feedback?.later ?? 0) <= now.getTime();
+  });
+  const evidence = open.length
+    ? (await inputs(db, session, -1, now, "", true, open.map(item => item.source))).messages
+    : [];
+  const items = open.filter(item => {
+    const source = evidence.find(m => m.id === item.source);
+    return source && source.at === item.at && createHash("sha256").update(source.text).digest("hex") === item.evidenceHash;
+  }).slice(-6).map(({ topic, title, due, source }) => ({
+    topic, title, due, ...(look ? { chatMessageId: source } : {}),
+  }));
   // Only explicit links from this owner, never model-supplied URLs or repository guesses.
   const pulls = new Set<string>();
-  if (look && session.settings.waiting && !session.selected) {
+  const checkMail = look && session.settings.waiting && session.primaryVersion === undefined;
+  if (checkMail) {
     const recent = await inputs(db, session, -1, now, "", true);
     for (const message of recent.messages) {
       for (const match of message.text.matchAll(
@@ -386,8 +591,7 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
       }
     }
   }
-  // For a primary Mico only the pinned, consented mailbox reader may check replies.
-  const checkMail = look && session.settings.waiting && !session.selected;
+  // When a primary exists, leave linked checks to its pinned, consented readers.
   if (!items.length && !pulls.size && !checkMail) return "";
   return (
     (look
@@ -494,6 +698,8 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
         secret,
       );
     }
+    if (state && fresh) await closeDeliveredFollowUps(db, fresh.scope, state);
+    if (state && snapshot.success && conn) recordReview(snapshot.data.before, state, conn.digest, Date.now());
     const done = await db.localMemoryReview.updateMany({
       where,
       data: {
@@ -525,7 +731,12 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   }
   if (!session) return;
   const { scope, settings, zone } = session;
-  const { state } = await latest(db, session, now);
+  const { state, row: baseline } = await latest(db, session, now);
+  const unchanged = async (tx: Db) => {
+    if (!baseline) return true;
+    const fresh = await tx.localMemoryReview.findFirst({where:{id:baseline.id,...scope},select:{result:true}});
+    return !!fresh && JSON.stringify(fresh.result) === JSON.stringify(baseline.result);
+  };
   const cursor = await db.localMemoryReview.findFirst({
     where: scope,
     orderBy: { lastSeq: "desc" },
@@ -540,21 +751,25 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     return;
   }
   const lastSeq = batch.last;
-  const today = localClock(now, zone)!.date;
-  const midnight = zonedDateTime(today + "T00:00", zone) ?? zonedDateTime(today + "T01:00", zone);
-  if (!midnight) return retry(60 * IDLE);
+  const connection = conn?.digest ?? "local-rules";
+  const target = reviewAt(state, batch.messages, connection, !!session.selected, now.getTime());
+  const reminder = nextAlert(state, session, now)[0]?.when.getTime();
+  const wake = Math.min(target, reminder ?? Infinity);
+  if (wake > now.getTime()) {
+    // A later turn replaces the normal idle job. Keep the collection deadline
+    // independent so an incoming turn can expedite it but cannot postpone it.
+    return deps.jobs.enqueue({
+      ...followUpJob(threadId, "review", new Date(wake)),
+      replaceKey: "follow-up:collect:" + threadId,
+    });
+  }
   const day = new Date(now);
   day.setUTCHours(0, 0, 0, 0);
-  const daily = { spaceId, userId, generation: { lt: 0 }, createdAt: { gte: midnight } };
-  const resumeTomorrow = () => {
-    const tomorrow = new Date(Date.parse(localClock(now, zone)!.date) + DAY).toISOString().slice(0, 10);
-    const reset = zonedDateTime(tomorrow + "T00:00", zone) ?? zonedDateTime(tomorrow + "T01:00", zone);
-    return deps.jobs.enqueue(followUpJob(threadId, "review", reset ?? new Date(now.getTime() + DAY)));
-  };
-  if ((await db.localMemoryReview.count({ where: daily })) >= DAILY_LIMIT) return resumeTomorrow();
   const localReview = async () => {
     const output = explicitPlans(batch.messages, state, zone);
     const result = mergeFollowUps(state, batch.messages, output, settings, zone, secret);
+    await closeDeliveredFollowUps(db, scope, result);
+    recordReview(state, result, connection, Date.now());
     const saved = await withTransactionRetry(() =>
       db.$transaction(
         async (tx) => {
@@ -563,6 +778,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           if (
             !fresh ||
             fresh.scope.generation !== scope.generation ||
+            !(await unchanged(tx)) ||
             fresh.next !== session.next ||
             fresh.start !== session.start ||
             fresh.zone !== zone ||
@@ -574,7 +790,6 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             }))
           )
             return false;
-          if ((await tx.localMemoryReview.count({ where: daily })) >= DAILY_LIMIT) return "limit";
           await tx.localMemoryReview.create({
             data: {
               id: randomUUID(),
@@ -593,7 +808,6 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       ),
     );
-    if (saved === "limit") return resumeTomorrow();
     if (saved) {
       const next = nextAlert(result, session, new Date())[0]?.when;
       if (next) await deps.jobs.enqueue(followUpJob(threadId, "alert", next));
@@ -603,9 +817,9 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   };
   if (!model || !conn) return localReview();
   if (
-    session.selected &&
+    session.budget &&
     !withinBudget(
-      session.selected.data.controls,
+      session.budget,
       session.memory.dailyLimitMicrounits,
       await allowance(db, scope, now),
       1,
@@ -632,7 +846,8 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     const recent = await inputs(db, session, -1, now, secret, true);
     prior = recent.messages.find(m => recent.sequences.get(m.id)! <= cursor.lastSeq && itinerary(m));
   }
-  const request = followUpRequest(selected, batch.messages, state.items, settings, zone, !!session.selected, prior,session.selected?.data.drafts);
+  const reviewMessages = await withFollowUpAssistantContext(db, session, batch, now, secret);
+  const request = followUpRequest(selected, reviewMessages, state.items, settings, zone, !!session.selected, prior,session.selected?.data.drafts);
   const quote = await reviewCall(deps, model, conn.base, "/managed/quote", request).catch(() => null);
   if (!quote?.body) return localReview();
   const maximum = quote.body.maximumMicrounits;
@@ -652,11 +867,12 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           !current?.hosted ||
           current.scope.generation !== scope.generation ||
           current.start !== session.start ||
+          !(await unchanged(tx)) ||
           current.next !== session.next ||
           current.zone !== zone ||
           JSON.stringify(current.settings) !== JSON.stringify(settings) ||
-          current.selected?.data.version !== session.selected?.data.version ||
-    current.selected?.data.drafts !== session.selected?.data.drafts ||
+          current.primaryVersion !== session.primaryVersion ||
+          current.selected?.data.drafts !== session.selected?.data.drafts ||
           localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
           new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
           (await busy(tx, threadId, new Date()))
@@ -669,7 +885,6 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           })
         )
           return;
-        if ((await tx.localMemoryReview.count({ where: daily })) >= DAILY_LIMIT) return "limit";
         if (
           await tx.localMemoryReview.findFirst({
             where: { spaceId, userId, status: { in: ["reserved", "submitted", "pending"] } },
@@ -683,9 +898,9 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
         });
         if ((total._sum.maximumMicrounits ?? 0) + maximum > current.memory.dailyLimitMicrounits) return "local";
         if (
-          current.selected &&
+          current.budget &&
           !withinBudget(
-            current.selected.data.controls,
+            current.budget,
             current.memory.dailyLimitMicrounits,
             await allowance(tx, scope, now),
             maximum,
@@ -709,7 +924,6 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     ),
   );
   if (!row) return;
-  if (row === "limit") return resumeTomorrow();
   if (row === "local") return localReview();
   if (row === "busy") return retry();
   const current = await access(db, threadId, new Date());
@@ -719,9 +933,9 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   });
   if (
     !current?.hosted ||
-    (current.selected &&
+    (current.budget &&
       !withinBudget(
-        current.selected.data.controls,
+        current.budget,
         current.memory.dailyLimitMicrounits,
         await allowance(db, scope, now),
         0,
@@ -732,12 +946,15 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     current.scope.generation !== scope.generation ||
     current.zone !== zone ||
     JSON.stringify(current.settings) !== JSON.stringify(settings) ||
-    current.selected?.data.version !== session.selected?.data.version ||
+    current.primaryVersion !== session.primaryVersion ||
     current.selected?.data.drafts !== session.selected?.data.drafts ||
     localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
     new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
     (await busy(db, threadId, new Date())) ||
     reviewConnection(await deps.resolveModel(owner))?.digest !== conn.digest ||
+    (reviewMessages.some(m => m.precedingAssistantReply) &&
+      (await withFollowUpAssistantContext(db, current, batch, new Date(), secret))
+        .some((m, i) => m.precedingAssistantReply !== reviewMessages[i]?.precedingAssistantReply)) ||
     (prior && (await inputs(db, current, -1, new Date(), secret, true, [prior.id])).messages[0]?.text !== prior.text) ||
     (await db.message.count({
       where: { threadId, role: "user", id: { in: batch.messages.map((m) => m.id) } },

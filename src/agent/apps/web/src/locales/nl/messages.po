@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "Alleen lezen"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9478,6 +9478,211 @@ msgstr "Bekijk een update in je e-mail"
 msgid "Check a calendar update"
 msgstr "Bekijk een wijziging in je agenda"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "App verbinden"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "Er is geen uniek actief account gevonden. Controleer de verbinding en laad opnieuw."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "Chats opvolgen"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "Het opvolgen van chats is gepauzeerd."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "Elke Mico volgt de eigen privéchat op."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "Alleen de primaire Mico volgt de eigen chats op."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "Bij het wisselen worden feedback en toegang tot de mailbox verwijderd."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "Kies een Mico voor privésuggesties en concepten."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "Andere Mico’s opnemen"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "Ze delen de bestedingslimiet. E-mail en concepten blijven bij de primaire Mico."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} Credits"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "Meer opvolging"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "Bijvoorbeeld wijzigingen in de afspraken van morgen"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google Agenda"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "Volgende controle · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "Leest alleen toegestane bronnen. Elke controle kan Credits kosten."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "Planning en aandachtspunt"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "Antwoorden, concepten en GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "Schakel antwoorden en geplande controles in voor deze Mico en verbind daarna Gmail of GitHub."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "Het actieve account kan alleen antwoorden, verzonden berichten en gekoppelde pull requests lezen. Er wordt niets verzonden."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "Dagelijkse controles ingeschakeld voor {started} van de {count} Mico’s."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "Alle apps"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "Maak een Mico om controles te plannen."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "Automatisering"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "Dagelijkse controles instellen voor {count} Mico’s"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "Elke Mico controleert om 08:00 de toegestane bronnen. Dit kan Credits kosten. Bestaande planningen, pauzes en gebeurteniscontroles blijven behouden."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "Dagelijkse controles inschakelen"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "Controleer deze Mico’s afzonderlijk"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "Gebruikt alleen Credits als er iets te controleren is."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "Controles en herinneringen"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "Meldingstijden"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "Kies maximaal vier bronnen."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "Automatische opvolging"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Je Mico’s herkennen deadlines en openstaande antwoorden in privéchats."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "Verbindingen"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "Kan verbindingen niet laden."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "Kan wijzigingen niet opslaan. Probeer het opnieuw."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "Maak een Mico om te beginnen."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "Geplande controles"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "Kies maximaal vier bronnen. Het controleren van wijzigingen kan Credits kosten."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "Wijzigingen"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Je Mico of model is gewijzigd. Bevestig je keuze om door te gaan."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "Uit"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "Tijdzone"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "Privéopvolging"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "Meldingen voor deze Mico zijn gepauzeerd."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "Selectie wissen"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "Openstaande zaken"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "Sta suggesties uit deze privéchat toe. Je meldingsvoorkeuren blijven gelden. Er wordt niets verstuurd."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "Loskoppelen verwijdert feedback en gekoppelde machtigingen. Je chats blijven bewaard."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "Audio"
@@ -9688,8 +9893,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Stel instructies en voorkeuren in voor je Micos."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Kies wat je Micos opvolgen en hoeveel ze mogen uitgeven."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "Beheer opvolging, gekoppelde accounts en meldingen."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."
