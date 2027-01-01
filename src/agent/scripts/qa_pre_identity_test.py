@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization as pem
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from qa_pre_identity import encode, receive, sign_once, statement
+from qa_pre_identity import encode, receive, seconds_left, sign_once, statement
 
 
 def instant(seconds):
@@ -44,6 +44,12 @@ class Identity(unittest.TestCase):
                 statement(pins, instant(-2), end)
         self.assertEqual(statement(pins, instant(-2), instant(180))[-1], r["identityLimit"])
 
+    def test_own_expiry(self):
+        pins = self.reservation()
+        self.assertLessEqual(seconds_left(pins, instant(30)), 30)
+        self.assertLessEqual(seconds_left(pins, instant(900)), 120)
+        with self.assertRaises(ValueError):
+            seconds_left(pins, instant(-1))
 
     def test_possession_requires_certified_statement(self):
         issuer, mico = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()

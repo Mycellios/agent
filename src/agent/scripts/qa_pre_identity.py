@@ -4,11 +4,13 @@ import json
 import os
 import pwd
 import select
+import signal
 import socket
 import stat
 import struct
 import subprocess
 import sys
+import time
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +53,14 @@ def statement(pins, issued, expires):
             r["challenge"], issued, end]
 
 
+def seconds_left(pins, expires):
+    """Time until the identity ends. Root and both signers enforce it themselves."""
+    end = datetime.fromisoformat(min(pins["reservation"]["identityLimit"], expires))
+    left = end.timestamp() - time.time()
+    require(left > 0)
+    return left
+
+
 def encode(value):
     return json.dumps(value, separators=(",", ":")).encode("ascii")
 
@@ -69,7 +79,7 @@ def private_file(path, limit):
 
 def retained(path):
     info, raw = private_file(path, 8192)
-    return raw, info.st_dev, info.st_ino, info.st_ctime_ns
+    return raw, info.st_uid, info.st_dev, info.st_ino, info.st_ctime_ns
 
 
 def sign_once(key, certify, pins, expires, request):
@@ -89,6 +99,9 @@ def signer():
     pins = config["pins"]
     issuer = pins["reservation"]["issuerKey"]
     certify = role == ISSUER
+    # The default action ends the process, so the key never outlives the identity
+    # even if the supervisor was killed.
+    signal.setitimer(signal.ITIMER_REAL, seconds_left(pins, config["expires"]))
     info, secret = private_file(config["credential"], 4096)
     require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o400)
     key = pem.load_pem_private_key(secret, None)
@@ -108,6 +121,8 @@ def supervise(*, pins, decision, credentials, host, module, current, ready, stop
     """Trusted root caller supplies immutable reviewed module and paths, durable
     custody directory, bounded live reader(requestId, nonce) and private ready(port).
     The reader must return the complete fresh binding except the two local peers.
+    Its bound also limits how long Stop can wait. The host alone checks ownership
+    and holds the TLS key: run the unit so that stopping it kills its whole cgroup.
     """
     from qa_pre_owner_launcher import _reserve, _stop_all
 
@@ -118,6 +133,8 @@ def supervise(*, pins, decision, credentials, host, module, current, ready, stop
         uids = [u.pw_uid for u in users]
         require(min(uids) > 0 and len(set(uids)) == 3 and pins["operatorUid"] not in uids)
         receipt = retained(decision)
+        # None of the supervised accounts may supply its own decision.
+        require(receipt[1] not in (*uids, pins["operatorUid"]))
         record = json.loads(receipt[0])
         grant = json.loads(record["data"])
         require(hashlib.sha256(record["data"].encode()).hexdigest() ==
@@ -125,6 +142,7 @@ def supervise(*, pins, decision, credentials, host, module, current, ready, stop
         require(Path(decision).name == f'decision-{grant["generation"]}.json')
         require(grant["issuerKey"] == pins["reservation"]["issuerKey"]
                 and grant["reviewerKey"] == pins["reviewerKey"])
+        end = time.monotonic() + seconds_left(pins, grant["expiresAt"])
         # An uncertain start consumes the request, even if the host never issues.
         _reserve(hashlib.sha256(encode(["identity", pins["requestId"]])).hexdigest(),
                  custody_fd, tuple(uids[1:]))
@@ -134,7 +152,7 @@ def supervise(*, pins, decision, credentials, host, module, current, ready, stop
 
             def start(user, command, sockets, stdin):
                 child = subprocess.Popen(command, user=user.pw_uid, group=user.pw_gid,
-                    extra_groups=(), umask=0o077, cwd="/", env={}, stdin=stdin,
+                    extra_groups=(), start_new_session=True, umask=0o077, cwd="/", env={}, stdin=stdin,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     pass_fds=tuple(s.fileno() for s in sockets))
                 children.append(child)
@@ -163,7 +181,7 @@ def supervise(*, pins, decision, credentials, host, module, current, ready, stop
             announced = False
             pending = b""
             while not stop.is_set():
-                require(all(c.poll() is None for c in children))
+                require(time.monotonic() < end and all(c.poll() is None for c in children))
                 if not select.select([control], [], [], .05)[0]:
                     continue
                 data = control.recv(256)

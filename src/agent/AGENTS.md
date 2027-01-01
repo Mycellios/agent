@@ -5173,11 +5173,13 @@ Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
 peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
 
 Only trusted Linux custody calls scripts/qa_pre_identity.py supervise with a
-reviewed centinela-pre-process bundle, the retained receiver decision, distinct
-0400 systemd credentials, private persistent ledgers and a bounded live reader.
+reviewed centinela-pre-process bundle, the retained receiver decision, one 0400
+key file owned by each signer account, private persistent ledgers and a bounded
+live reader. Credentials of a single root unit are not readable by the signers.
 Use qa-agent-host-pre, qa-agent-issuer-pre and qa-mico-signer-pre separately.
-The possession key represents the enrolled PRE Mico only. Check
-qa_pre_identity_test.py and the private transport tests with throwaway keys.
+The possession key represents the enrolled PRE Mico only. Stop the whole cgroup
+of the unit. Run qa_pre_identity_test.py locally, CI does not. It covers the
+signed statement, sender and expiry. Check supervision in a disposable container.
 
 Mycellios confirms the Centinela owner itself through centinela-owner-origin.ts.
 It is the only Centinela PRE route in the public API and stays unmounted without a
