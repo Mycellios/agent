@@ -468,7 +468,7 @@ describe("BoatSandboxProvider", () => {
 
   it("keeps command secrets out of command text and removes the env file as the command starts", async () => {
     const command = vi.spyOn(FakeBoatApi.prototype, "command");
-    const writeFile = vi.spyOn(FakeBoatApi.prototype, "writeFile");
+    const writeSpy = vi.spyOn(FakeBoatApi.prototype, "writeFile");
     const { api, provider, computer } = await boat();
     const secret = "fake-secret-'value' $HOME";
 
@@ -488,16 +488,24 @@ describe("BoatSandboxProvider", () => {
     const commands = command.mock.calls.map(([request]) => request.commandRequest.command);
     expect(commands.some((text) => text.includes("fake-secret"))).toBe(false);
     expect(commands.some((text) => text.includes("mkdir -p -m 700"))).toBe(true);
-    const [written] = writeFile.mock.calls.map(([request]) => request.fileWriteRequest);
+    const [written] = writeSpy.mock.calls.map(([request]) => request.fileWriteRequest);
     const envFile = written?.path ?? "";
     expect(envFile).toMatch(/^\/home\/user\/\.rakazo-command-env\/[0-9a-f-]{36}$/);
     expect(Buffer.from(written?.content ?? "", "base64").toString("utf8")).toContain("fake-secret");
-    // The same command opens, deletes, and loads the file before running argv.
-    const run = parse(commands.find((text) => text.includes(envFile)) ?? "").at(-1);
-    expect(run).toBe(
-      `exec 3< '${envFile}' || exit 1; rm -f -- '${envFile}'; . /dev/fd/3 || exit 1; exec 3<&-; 'printenv' 'FAKE_TOKEN'`,
-    );
+    const run = String(parse(commands.find((text) => text.includes(envFile)) ?? "").at(-1));
+    expect(run).toBe(`. '${envFile}' || exit 1; 'printenv' 'FAKE_TOKEN'`);
     expect(api.files(computer.id).has(envFile)).toBe(false);
+    if (process.platform === "win32") return;
+    // Exercise the actual Bash wrapper, including the order of unlink and export.
+    const dir = await mkdtemp(path.join(tmpdir(), "boat-env-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const local = path.join(dir, "environment");
+    const script = Buffer.from(written?.content ?? "", "base64").toString("utf8");
+    expect(script.startsWith(`rm -f -- '${envFile}' || exit 1\n`)).toBe(true);
+    await writeFile(local, script.replaceAll(envFile, local), { mode: 0o600 });
+    const commandLine = run.replaceAll(envFile, local);
+    expect(execFileSync("bash", ["-c", commandLine], { encoding: "utf8" })).toBe(`${secret}\n`);
+    await expect(stat(local)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("rejects env names that are not shell identifiers before writing anything", async () => {
