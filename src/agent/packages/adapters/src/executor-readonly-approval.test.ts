@@ -15,7 +15,7 @@ import type {
   ConnectorTool,
 } from "@mycellios/adapter-kit";
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
-import type { ModelRoleSettings } from "@mycellios/contracts";
+import { DEFAULT_FOLLOW_UP_SETTINGS, type ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
 import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
@@ -29,6 +29,7 @@ import { FakeComposioClient } from "./composio-fake.js";
 import { capBriefModel, createRunExecutor } from "./executor.js";
 import { FakeSandboxProvider, SimulatedPc } from "./fake-sandbox.js";
 import { FakeWebProvider } from "./fake-web.js";
+import * as privateFollowUps from "./proactivity-items.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
 import { pendingReviewClaimState } from "./routine-watch.js";
@@ -377,7 +378,17 @@ function fixture({
     botSkillPin: { findMany: vi.fn(async () => []) },
     t3CodeWatch: { upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => ({ id: "watch-1", ...create })) },
 
-    user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
+    user: {
+      findUniqueOrThrow: async () => ({ micoDefaults: {} }),
+      findUnique: vi.fn(
+        async (): Promise<{ micoDefaults: unknown; timezone: string; automaticModel: boolean }> => ({
+          automaticModel: false,
+          micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, startHour: 0, endHour: 24 } },
+          timezone: "UTC",
+        }),
+      ),
+    },
+    localMemoryReview: { findFirst: vi.fn(async () => null) },
     run: {
       findMany: vi.fn(async () => []),
 
@@ -940,6 +951,38 @@ it("enqueues pending work when an approval pauses its current run", async () => 
   expect(f.enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ payload: { runId: "pending-run" } }),
   );
+});
+
+describe("private follow-up tool dispatch", () => {
+  const options = {
+    name: "proactivity_items", prompt: "¿Qué tengo pendiente?", sourceRole: "user" as const,
+    botModelProvider: "deployment-provider", pcPasswords: false, builtin: true,
+  };
+  it("dispatches a private owner list using the run's active scope without recording its contents as a write", async () => {
+    const handle = vi.spyOn(privateFollowUps, "proactivityItems").mockResolvedValue({ items: [] });
+    try {
+      const f = fixture(options);
+      f.setCalls([{ args: { action: "list" }, executionId: "call-1" }]);
+      await f.run();
+      expect(f.offeredTools()).toContain("proactivity_items");
+      expect(handle).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+        threadId: "thread-1", userId: "user-1", sourceMessageId: "source-1", runId: "run-1", fence: 1,
+      }), { action: "list" });
+      expect(f.results).toEqual([{ items: [] }]);
+      expect(f.effects).toEqual([]);
+    } finally {
+      handle.mockRestore();
+    }
+  });
+  it.each(["outside", "helper"])("rejects a private list from %s context even when the main turn was eligible", async kind => {
+    const f = fixture(options);
+    if (kind === "outside") f.claimedOutsideSteering(true);
+    f.setCalls([{ args: { action: "list" }, executionId: JSON.stringify(["pi-tool", kind === "helper" ? "child" : "main", "call-1"]) }]);
+    await f.run();
+    expect(f.offeredTools()).toContain("proactivity_items");
+    expect(f.results).toEqual([{ error: "Private follow-ups unavailable for this turn." }]);
+    expect(f.effects).toEqual([]);
+  });
 });
 
 describe("Magnitude distributed chat admission", () => {
@@ -4568,6 +4611,40 @@ describe("evening check of open loops: one private mode, deny by default", () =>
 
 describe("proactive look turns", () => {
   const look = { createdByTokenName: PROACTIVE_LOOK_SOURCE };
+
+  it.each([PROACTIVE_LOOK_SOURCE, PENDING_REVIEW_SOURCE, OPEN_LOOPS_SOURCE, MORNING_BRIEF_SOURCE])(
+    "ends a queued %s quietly before model and tool access after an account pause",
+    async (source) => {
+      const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: source } });
+      f.prisma.user.findUnique.mockResolvedValue({
+        automaticModel: false,
+        micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } },
+        timezone: "UTC",
+      });
+      await f.run(false, false);
+      expect(f.runtimeRun).not.toHaveBeenCalled();
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.finalizeRun).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "completed", quiet: true, blocks: [] }),
+      );
+    },
+  );
+
+  it("still allows an explicit request during a pause without granting any writing tools", async () => {
+    const f = fixture({
+      trigger: "routine",
+      routineRow: look,
+      runFields: { clientNonce: "routine-test:manual" },
+    });
+    f.prisma.user.findUnique.mockResolvedValue({
+      automaticModel: false,
+      micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } },
+      timezone: "UTC",
+    });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("shell");
+    expect(f.offeredTools()).not.toContain("write_file");
+  });
 
   it("offers the few reading tools and only connector tools that declare themselves read-only", async () => {
     const f = fixture({ trigger: "routine", routineRow: look });

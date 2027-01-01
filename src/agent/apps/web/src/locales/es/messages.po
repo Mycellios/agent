@@ -20587,15 +20587,15 @@ msgstr "La revisión vespertina necesita un Mico que responda con un modelo en e
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Check open loops in the evening"
-msgstr "Revisar temas pendientes por la tarde"
+msgstr "Revisar pendientes por la tarde"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Evening time"
-msgstr "Hora de la tarde"
+msgstr "Hora de revisión"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Last evening check: {lastCheck}"
-msgstr "Última revisión vespertina: {lastCheck}"
+msgstr "Última revisión · {lastCheck}"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Run now does not use up the evening check."
@@ -22652,6 +22652,175 @@ msgstr "Vincular rutina"
 msgid "Could not change the routine link."
 msgstr "No se pudo cambiar el vínculo de la rutina."
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "Conectar aplicación"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "No se pudo identificar una única cuenta activa. Revisa la conexión y vuelve a cargar."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "Seguimiento de chats"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "Seguimiento en pausa."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "Cada Mico revisa su propio chat privado."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "Solo el Mico principal revisa sus chats."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "Al cambiarlo se borran tus valoraciones y se desconecta el buzón."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "Elige uno para recibir sugerencias y borradores privados."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "Incluir a los demás Micos"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "Comparten el límite de gasto. El correo y los borradores se quedan con el Mico principal."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} Créditos"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "Más seguimientos"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "Por ejemplo, cambios en las reuniones de mañana"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google Calendar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "Próxima revisión · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "Solo lee fuentes autorizadas. Cada revisión puede consumir Créditos."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "Horario y objetivo"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "Respuestas, borradores y GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "Activa las respuestas y las revisiones de este Mico. Después, conecta Gmail o GitHub."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "La cuenta activa permite consultar respuestas, enviados o solicitudes de cambios enlazadas. No se envía nada."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "Revisión diaria activada en {started} de {count} Micos."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "Todas"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "Crea un Mico para programar revisiones."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "Automatización"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "Configurar la revisión diaria de {count} Micos"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "Cada Mico revisará sus fuentes autorizadas a las 08:00. Puede consumir Créditos. Se mantienen los horarios, las pausas y los avisos por cambios."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "Activar revisión diaria"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "Revisa estos Micos por separado"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "Solo consume Créditos si hay algo pendiente."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "Revisiones y recordatorios"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "Horario"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "Elige hasta cuatro fuentes."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "Seguimiento automático"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Tus Micos detectan plazos y respuestas pendientes en los chats privados."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "No se pudieron cargar las conexiones."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "No se guardaron los cambios. Inténtalo de nuevo."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "Crea un Mico para empezar."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "Revisiones programadas"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "Elige hasta cuatro fuentes. Revisar las novedades puede consumir Créditos."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "Pendientes"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "Permite sugerencias de este chat privado según tus avisos. No se envía nada."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "Se borrarán las valoraciones y se retirarán los permisos vinculados. Tus chats se conservan."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "Audio"
@@ -22825,6 +22994,86 @@ msgstr "Persistente"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "En modo persistente, Codex puede trabajar durante horas y consumir más cuota."
 
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create full dashboard"
+msgstr "Crear panel completo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "New dashboard"
+msgstr "Nuevo panel"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create a complete dashboard with filters, metrics, charts and a data table. Use real data and ask me for anything missing."
+msgstr "Crea un panel completo con filtros, métricas, gráficos y una tabla de datos. Usa datos reales y pregúntame si falta algo."
+
+#: src/pages/DashboardBoard.tsx
+msgid "Search board data"
+msgstr "Buscar en los datos del panel"
+
+#: src/pages/DashboardBoard.tsx
+msgid "All values"
+msgstr "Todos los valores"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Empty value"
+msgstr "Valor vacío"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No data"
+msgstr "Sin datos"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Target: {goal}"
+msgstr "Objetivo: {goal}"
+
+#: src/pages/DashboardBoard.tsx
+msgid "{first}–{last} of {total} rows"
+msgstr "{first}–{last} de {total} filas"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Export CSV"
+msgstr "Exportar CSV"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Fewer filters"
+msgstr "Menos filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "More filters"
+msgstr "Más filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. previous"
+msgstr "frente al valor anterior"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. reference"
+msgstr "frente a la referencia"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Worsened"
+msgstr "Empeora"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No target"
+msgstr "Sin objetivo"
+
+#: src/pages/DashboardChart.tsx
+msgid "Series for interval statistics"
+msgstr "Serie para las estadísticas del intervalo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Print view or save as PDF"
+msgstr "Imprimir vista o guardar en PDF"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "The link shows the saved report without your filters. It may include data you can’t see right now."
+msgstr "El enlace muestra el informe guardado sin tus filtros. Puede incluir datos que ahora no ves."
+
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Elige un modelo para enviar mensajes."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos y herramientas"
@@ -22862,8 +23111,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Define las instrucciones y preferencias de tus Micos."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Elige qué asuntos siguen tus Micos y cuánto pueden gastar."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "Gestiona los seguimientos, las cuentas conectadas y los avisos."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

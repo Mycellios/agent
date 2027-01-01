@@ -21,12 +21,12 @@ import {
 } from "@mycellios/ui-web";
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import {
-  AlarmClock,
   Archive,
   ArrowLeftRight,
   Bell,
   Bot as BotIcon,
   Brain,
+  CalendarClock,
   ChartColumn,
   ChevronLeft,
   ChevronRight,
@@ -81,7 +81,7 @@ import { DesktopCompanionsPanel } from "./settings/DesktopCompanionsPanel";
 import { AppBehaviorPanel } from "./settings/GeneralPreferences";
 import { ApiPlanSettingsPanel, ApiUsageSettingsPanel } from "./settings/MycelliosApiSettings";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
-import { settingsFieldMatch, settingsKeywords, settingsMatch } from "./settings/navigation";
+import { type ProactivityDestination, settingsFieldMatch, settingsKeywords, settingsMatch } from "./settings/navigation";
 import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { ProfileOverview } from "./settings/ProfileOverview";
 import { useSettingsDescription } from "./settings/section-description";
@@ -108,6 +108,8 @@ export function SettingsOverlay({
   onBotNotificationsChange,
   onBusyMessageModeChange,
   onOpenMico,
+  onOpenApps,
+  onOpenWorkspace,
   onWhatsNew,
   onOpenVoice,
   voiceTarget,
@@ -138,6 +140,8 @@ export function SettingsOverlay({
   onBotNotificationsChange?: (id: string, enabled: boolean) => Promise<void>;
   onBusyMessageModeChange?: (id: string, value: BusyMessageMode | null) => Promise<void>;
   onOpenMico?: (id: string) => void;
+  onOpenApps?: () => void;
+  onOpenWorkspace?: (id: string, target: ProactivityDestination) => void;
   onWhatsNew?: () => void;
   onOpenVoice?: () => void;
   voiceTarget?: { id: string; name: string; providerReady?: boolean; transcribe?: boolean };
@@ -331,7 +335,7 @@ export function SettingsOverlay({
       label: t`Micos and tools`,
       items: [
         { id: "agents", label: t`Micos`, icon: BotIcon },
-        { id: "proactivity", label: t`Proactivity`, icon: AlarmClock },
+        { id: "proactivity", label: t`Proactivity`, icon: CalendarClock },
         { id: "models", label: t`Models`, icon: Cpu },
         { id: "memory", label: t`Memory`, icon: Brain },
         { id: "space-mcp", label: t`Connections`, icon: Plug },
@@ -420,21 +424,17 @@ export function SettingsOverlay({
       t`Instructions for all Micos`,
       t`Response style`,
       t`Models and connections`,
-      t`Proactive look`,
-      t`Morning brief`,
-      t`Evening check of open loops`,
+      t`Reviews and reminders`,
+      t`Continue unfinished tasks`,
       t`Local memory`,
       t`Learn skills`,
       t`Git commits`,
     ],
     proactivity: [
-      t`Topics`,
-      t`Primary Mico`,
-      t`Follow-ups`,
+      t`Automatic follow-ups`,
+      t`Pending items`,
       t`Alerts`,
-      t`Private alerts`,
-      t`Sources`,
-      t`Follow-up limit in Credits`,
+      t`Connections`,
       t`Read replies and approvals in Gmail`,
       t`GitHub checks`,
       t`Send me suggestions`,
@@ -908,6 +908,13 @@ export function SettingsOverlay({
                 )}
                 {section === "proactivity" && (
                   <ProactivitySettings
+                    key={JSON.stringify([userId, currentSpaceId])}
+                    bots={bots}
+                    onOpenWorkspace={
+                      onOpenWorkspace
+                        ? (id, target) => leaveSettings(() => onOpenWorkspace(id, target))
+                        : undefined
+                    }
                     searchTarget={proactivityTarget}
                     onBusyChange={setCompanionBusy}
                     openList={followUps}
@@ -966,12 +973,19 @@ export function SettingsOverlay({
                 ) : null}
                 {section === "archived-chats" && archived ? <ArchivedChats {...archived} /> : null}
                 {section === "space-mcp" ? (
-                  <McpServersOverlay
-                    embedded
-                    onClose={requestClose}
-                    onFormStateChange={setFormState}
-                    onRequestLeave={leaveSettings}
-                  />
+                  <>
+                    {onOpenApps && (
+                      <Button size="sm" onClick={() => leaveSettings(onOpenApps)}>
+                        {t`Connect an app`}
+                      </Button>
+                    )}
+                    <McpServersOverlay
+                      embedded
+                      onClose={requestClose}
+                      onFormStateChange={setFormState}
+                      onRequestLeave={leaveSettings}
+                    />
+                  </>
                 ) : null}
                 {section === "confirmations" ? (
                   <SpaceSettingOverrides

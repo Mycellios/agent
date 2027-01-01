@@ -28,6 +28,7 @@ let items = data.map((_, i) => ({
   task: i !== 1,
   liveValue: 18,
 }));
+let boardCreated = false;
 let link: unknown = null;
 const routine = { id: "weekly", name: "Resumen de lecturas", active: true, crons: ["0 9 * * 1"], timezone: "Europe/Madrid" };
 let family: string | undefined;
@@ -124,7 +125,12 @@ function bindChat(botId: string, taskThreadId?: string) {
         await new Promise<void>((resolve) => {
           signal.addEventListener("abort", () => resolve(), { once: true });
           Object.assign(window, { finishTurn: () => {
-            items = items.map(item => item.familyId === "1" ? { ...item, id: "changed", version: 2 } : item);
+            if (params.has("createBoard")) {
+              boardCreated = true;
+              items = items.map(item => ({ ...item, threadId, task: false }));
+            } else {
+              items = items.map(item => item.familyId === "1" ? { ...item, id: "changed", version: 2 } : item);
+            }
             resolve();
           } });
         });
@@ -231,7 +237,8 @@ const client = {
     dashboard: async () => {
       if (params.has("loading")) await new Promise<void>(() => {});
       if (params.has("error") || document.body.dataset.listFail) throw new Error("Fixture");
-      return params.has("empty") ? [] : items;
+      if (!boardCreated && params.has("empty")) return [];
+      return !boardCreated && params.has("createBoard") ? items.slice(0, 2) : items;
     },
     dashboardCard: async ({ familyId }: { familyId: string }) => {
       if (document.body.dataset.fail) throw Error("Offline");
@@ -242,6 +249,7 @@ const client = {
     },
     getById: async ({ artifactId }: { artifactId: string }) => ({
       id: artifactId,
+      runId: boardCreated && artifactId === "2" ? "turn" : "unrelated",
       botId: params.has("missing") && artifactId === "0" ? "removed" : "mico",
       contentBase64: data[artifactId === "changed" ? 2 : artifactId === "v2" ? 5 : Number(artifactId)],
     }),

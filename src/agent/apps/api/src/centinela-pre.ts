@@ -62,13 +62,13 @@ const scope = z.strictObject({
   tool: z.literal(tool),
   permission: z.literal(permission),
 });
-const grant = scope.extend({
+export const preReviewGrant = scope.extend({
   issuedAt: z.iso.datetime(),
   userId: identity,
   spaceId: identity,
   tokenDigest: digest,
 });
-type Grant = z.infer<typeof grant>;
+type Grant = z.infer<typeof preReviewGrant>;
 type Query = { qaRunId: string; challenge: string; captureIndex?: number };
 
 // Only the trusted private host supplies these capabilities. No HTTP body can set
@@ -116,7 +116,7 @@ export function centinelaPre(
   shutdown?: (drain: boolean) => void,
   lifecycle?: AbortSignal,
 ) {
-  const g = Object.freeze(grant.parse(host.grant));
+  const g = Object.freeze(preReviewGrant.parse(host.grant));
   const issued = Date.parse(g.issuedAt);
   const expires = Date.parse(g.expiresAt);
   if (issued > Date.now() || expires <= Date.now() || expires - issued >= 480_000)
@@ -246,7 +246,13 @@ export function centinelaPre(
       expiresAt: g.expiresAt,
       signal,
       prompt,
-      tools: Object.freeze({ jarvis_qa_assignment: read }),
+      tools: Object.freeze({
+        jarvis_qa_assignment: (args: unknown) =>
+          read(args).catch(() => {
+            stop.abort();
+            throw Error("PRE evidence unavailable");
+          }),
+      }),
     });
     const { answer } = z
       .strictObject({
@@ -280,7 +286,8 @@ export function centinelaPre(
     };
   }
 
-  const app = new Hono();
+  const clients = new WeakSet<import("node:net").Socket>();
+  const app = new Hono<{ Bindings: { incoming?: import("node:http").IncomingMessage } }>();
   app.onError((_error, c) => c.body(null, 403));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -296,6 +303,12 @@ export function centinelaPre(
       )
     )
       return c.body(null, 403);
+    const socket = c.env?.incoming?.socket;
+    if (socket && !clients.has(socket)) {
+      clients.add(socket);
+      socket.once("close", () => stop.abort());
+      if (socket.destroyed) stop.abort();
+    }
     await next();
   });
   app.get(path, async (c) => {
@@ -398,5 +411,6 @@ export function listenCentinelaPre(
   });
   server.once("error", () => lifecycle.abort());
   server.once("close", () => lifecycle.abort());
+  server.keepAliveTimeout = 480_000;
   return server.listen(port, "127.0.0.1");
 }

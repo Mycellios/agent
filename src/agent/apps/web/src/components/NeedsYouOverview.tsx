@@ -368,9 +368,11 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
       }
       case "raised_look": {
         if (item.level === "now") return t`A decision or risk needs your attention`;
-        if (item.source === "gmail" || item.source === "jmail") return t`Check a new email update`;
+        if (item.source === "gmail" || item.source === "outlook_mail" || item.source === "jmail")
+          return t`Check a new email update`;
+        if (item.source === "calendar" || item.source === "outlook_calendar")
+          return t`Check a calendar update`;
         if (item.source === "jchat") return t`Check a new chat message`;
-        if (item.source === "calendar") return t`Check a calendar update`;
         return t`Its proactive look found something for you`;
       }
       case "forgotten": {
@@ -396,7 +398,15 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
   const avatar = (botId: string, color: string) => <span aria-hidden="true" className="col-start-1 flex justify-center pt-0.5">
     <BotAvatar color={color} identity={botId} size={mobile ? 28 : 26} />
   </span>;
-  const sourceNames = { gmail: t`Gmail`, calendar: t`Calendar`, jmail: "JMail", jchat: "JChat", multiple: t`Multiple sources` };
+  const sourceNames = {
+    gmail: t`Gmail`,
+    calendar: t`Calendar`,
+    outlook_mail: "Outlook · " + t`Mail`,
+    outlook_calendar: "Outlook · " + t`Calendar`,
+    jmail: "JMail",
+    jchat: "JChat",
+    multiple: t`Multiple sources`,
+  };
   const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat") => {
     const text = describe(item);
     const busy = pending?.key === item.key;

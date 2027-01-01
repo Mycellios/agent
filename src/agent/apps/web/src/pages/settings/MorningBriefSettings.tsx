@@ -31,8 +31,19 @@ const HOURS = Array.from({ length: MORNING_BRIEF_HOUR_MAX - MORNING_BRIEF_HOUR_M
  * mornings from the Mico they pick, about what needs them. Only this screen turns it on, changes
  * it or moves it to another Mico. Until it exists, the choices stay here and go with turning it on.
  */
-export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
-  const { t } = useLingui(), client = useSpaceRpc();
+export function MorningBriefSettings({
+  bots,
+  compact,
+  alertZone,
+  onBusyChange,
+}: {
+  bots: Bot[];
+  compact?: boolean;
+  alertZone?: string;
+  onBusyChange?: (busy: boolean) => void;
+}) {
+  const { t } = useLingui(),
+    client = useSpaceRpc();
   const brief = client.morningBrief;
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MorningBriefState } | null>(null);
   const [draft, setDraft] = useState<{ botId?: string; hour?: number; days?: MorningBriefDays }>({});
@@ -54,6 +65,10 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
       });
     return () => { gone = true; };
   }, [client]);
+  useEffect(() => {
+    onBusyChange?.(saving);
+    return () => onBusyChange?.(false);
+  }, [saving, onBusyChange]);
   if (!brief || bots.length === 0 || missing === client) return null;
   // The routine exists once the brief was turned on; before that the choices are kept here.
   const exists = state?.botId != null && bots.some((bot) => bot.id === state.botId);
@@ -95,9 +110,11 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
     { value: "weekdays", label: t`Monday to Friday` },
     { value: "every_day", label: t`Every day` },
   ];
-  return <SettingsGroup title={t`Morning brief`}>
-    <div className="space-y-3 px-4 py-3" data-testid="morning-brief-settings">
-      <p className="text-sm text-muted-foreground">{t`In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed.`}</p>
+  if (compact && state && !state.available && !state.enabled && !state.unreadable) return null;
+  const help = t`In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed.`;
+  return <SettingsGroup title={compact ? undefined : t`Morning brief`}>
+    <div className={compact ? "space-y-2 py-2 empty:hidden" : "space-y-3 px-4 py-3"} data-testid="morning-brief-settings">
+      {!compact && <p className="text-sm text-muted-foreground">{help}</p>}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The morning brief is turned off on this server.`}</p>}
       {state?.unreadable && <p role="status" className="text-sm text-muted-foreground">{t`This Mico's saved preferences could not be read, so they are not changed.`}</p>}
       {state && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the brief arrives in your morning.`}</p>}
@@ -105,19 +122,20 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
       {state?.pausedReason === "engine" && <p role="status" className="text-sm">{t`Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server.`}</p>}
       {state && senders.length === 0 && <p role="status" className="text-sm">{t`The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
     </div>
-    <SettingsRow label={t`Send a morning brief`}
-      description={state ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
+    <SettingsRow label={t`Send a morning brief`} layout="inline"
+      help={compact ? { label: t`Morning brief`, description: help } : undefined}
+      description={state && timezone !== alertZone ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
       control={<Switch aria-label={t`Send a morning brief`} checked={state?.enabled ?? false}
         disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
-    {senders.length > 1 && botId && <SettingsRow label={t`Sent by`}
+    {senders.length > 1 && botId && <SettingsRow layout={compact ? "inline" : undefined} label={t`Sent by`}
       control={<OptionSelect aria-label={t`Sent by`} value={botId} disabled={locked}
         options={senders.map((bot) => ({ value: bot.id, label: bot.name }))} onValueChange={(value) => void change({ botId: value })} />} />}
-    <SettingsRow label={t`Time`} description={scheduleHint}
+    <SettingsRow layout={compact ? "inline" : undefined} label={t`Time`} description={scheduleHint}
       control={<OptionSelect aria-label={t`Time`} value={String(hour)} disabled={scheduleLocked}
         options={HOURS.map((value) => ({ value: String(value), label: `${value}:00` }))}
         onValueChange={(value) => { const next = HOURS.find((item) => String(item) === value); if (next !== undefined) void change({ hour: next }); }} />} />
-    <SettingsRow label={t`Days`} description={scheduleHint}
-      control={<OptionSelect aria-label={t`Days`} value={days} disabled={scheduleLocked}
+    <SettingsRow layout={compact ? "inline" : undefined} label={t`Days`} description={scheduleHint}
+      control={<OptionSelect className="rk-schedule-choice" aria-label={t`Days`} value={days} disabled={scheduleLocked}
         options={dayOptions} onValueChange={(value) => { const next = dayOptions.find((item) => item.value === value)?.value; if (next) void change({ days: next }); }} />} />
     {error && <div className="px-4 py-3"><p role="alert" className="text-sm text-destructive">{error}</p></div>}
   </SettingsGroup>;

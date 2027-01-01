@@ -1,8 +1,34 @@
 import { chartSeries, type DashboardChart } from "./dashboard-input.js";
 
+// Both the interactive plot and the frozen report use these same signed ranges.
+// A missing value stays a gap and never changes the next segment's baseline.
+export function boardBarGeometry(chart: DashboardChart, stacked: boolean) {
+  const bars: { index: number; series: number; from: number; to: number }[] = [];
+  const positive = chart.points.map(() => 0);
+  const negative = chart.points.map(() => 0);
+  let min = 0;
+  let max = 0;
+  chartSeries(chart).forEach(({ points }, series) => {
+    points.forEach(({ value }, index) => {
+      if (value === null) return;
+      const totals = value < 0 ? negative : positive;
+      const from = stacked ? totals[index]! : 0;
+      const to = from + value;
+      totals[index] = to;
+      min = Math.min(min, to);
+      max = Math.max(max, to);
+      bars.push({ index, series, from, to });
+    });
+  });
+  return { min, max, bars };
+}
+
 // Only numeric geometry and fixed colors cross the SVG boundary. Labels stay text.
 export const dashboardColors = ["#248568", "#537dcc", "#c77b32", "#a46ab4", "#bb5658", "#318da1"];
-export function dashboardPlot(c: DashboardChart) {
+export function dashboardPlot(
+  c: DashboardChart,
+  options?: { horizontal?: boolean; stacked?: boolean },
+) {
   const rows = chartSeries(c),
     n = c.points.length,
     step = 540 / n;
@@ -25,6 +51,24 @@ export function dashboardPlot(c: DashboardChart) {
     color = dashboardColors[s % 6]!,
   ) => marks.push({ d, color, fill, width, opacity, i, s });
   const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}Z`;
+  if (c.style === "bars" && (options?.horizontal || options?.stacked)) {
+    const { min, max, bars } = boardBarGeometry(c, !!options.stacked);
+    const horizontal = !!options.horizontal;
+    const band = (horizontal ? 232 : 540) / n;
+    const size = (band * 0.78) / (options.stacked ? 1 : rows.length);
+    const project = (v: number) => (v - min) / (max - min || 1);
+    for (const { index, series, from, to } of bars) {
+      if (from === to) continue;
+      const offset = (index + 0.11) * band + (options.stacked ? 0 : series * size);
+      const start = project(Math.min(from, to));
+      const end = project(Math.max(from, to));
+      const path = horizontal
+        ? rect(30 + start * 540, 26 + offset, (end - start) * 540, size)
+        : rect(30 + offset, 258 - end * 232, size, (end - start) * 232);
+      mark(path, index, series);
+    }
+    return marks;
+  }
   const circle = (x: number, y: number, r: number) =>
     `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
   const polar = (a: number, r: number, cx = 300, cy = 140) =>

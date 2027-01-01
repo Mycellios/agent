@@ -1,11 +1,74 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { localClock } from "@mycellios/core";
-import { AssistanceControls, AssistanceEvent, TimeZoneSchema } from "@mycellios/contracts";
+import { localClock, OPEN_LOOPS_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import {
+  AssistanceControls,
+  AssistanceEvent,
+  DEFAULT_FOLLOW_UP_SETTINGS,
+  MicoDefaults,
+  TimeZoneSchema,
+} from "@mycellios/contracts";
 import { appliedModelRole, type Prisma } from "@mycellios/db";
 
 export type Db = Prisma.TransactionClient;
 export type Owner = { userId: string; spaceId: string };
+
+// The account switch suspends managed work without rewriting an individual
+// Mico's schedule, connection grants, budget or existing safety stop.
+async function reviewPreferences(db: Pick<Db, "user">, userId: string) {
+  const owner = await db.user.findUnique({
+    where: { id: userId },
+    select: { micoDefaults: true, timezone: true },
+  });
+  if (!owner) return null;
+  const defaults = MicoDefaults.safeParse(owner.micoDefaults ?? {});
+  if (!defaults.success) return null;
+  return {
+    settings: defaults.data.followUps ?? DEFAULT_FOLLOW_UP_SETTINGS,
+    alerts: defaults.data.followUpAlerts !== false,
+    zone: defaults.data.followUpZone,
+    timezone: owner.timezone,
+  };
+}
+
+export async function automaticReviewsEnabled(db: Pick<Db, "user">, userId: string) {
+  return (await reviewPreferences(db, userId))?.settings.enabled === true;
+}
+
+// A review can still leave a private result when its notification is muted.
+// Recheck the owner's current window and Space consent only at delivery.
+export async function automaticAlertAllowed(db: Db, owner: Owner, now = new Date()) {
+  const prefs = await reviewPreferences(db, owner.userId);
+  if (!prefs?.settings.enabled || !prefs.alerts) return false;
+  const saved = await journal(db, owner);
+  if (saved && !saved.data.controls.contact) return false;
+  const clock = localClock(now, prefs.zone ?? assistanceZone(saved?.data, prefs.timezone, now));
+  return !!clock && clock.minutes >= prefs.settings.startHour * 60 && clock.minutes < prefs.settings.endHour * 60;
+}
+
+export const privateMain = {
+  groupId: null,
+  taskBotId: null,
+  externalConversationId: null,
+  memberUserId: null,
+  archivedAt: null,
+  deleteAfter: null,
+  channelMembers: { none: {} },
+} as const;
+
+// The preview and row-locked activation apply the same exclusions, even
+// when a previous client left a routine without its settings record.
+export function existingReviews({ userId, spaceId }: Owner): Prisma.RoutineWhereInput {
+  return {
+    userId,
+    spaceId,
+    createdByTokenId: null,
+    OR: [
+      { createdByTokenName: PROACTIVE_LOOK_SOURCE },
+      { createdByTokenName: OPEN_LOOPS_SOURCE, active: false },
+    ],
+  };
+}
 export const fingerprint = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const recordId = ({ userId, spaceId }: Owner) => "assistance:" + fingerprint([userId, spaceId]);
@@ -18,6 +81,8 @@ export const initial: AssistanceControls = {
 };
 export const Journal = z.object({
   zone: TimeZoneSchema.optional(),
+  linkedChat: z.literal(true).optional(),
+  includeOtherMicos: z.boolean().optional(),
   version: z.string(),
   controls: AssistanceControls,
   mailboxVersion: z.string().nullable(),
@@ -174,7 +239,7 @@ export async function allowance(db: Db, { userId, spaceId }: Owner, now: Date) {
   };
 }
 export function withinBudget(
-  controls: AssistanceControls,
+  controls: Pick<AssistanceControls, "limit" | "reserve">,
   total: number,
   usage: Awaited<ReturnType<typeof allowance>>,
   extra: number,

@@ -174,6 +174,9 @@ describe("shared role editor", () => {
     await render({ compactPrimary: true });
     const mode = (name: string) => [...container.querySelectorAll("button")].find(button => button.textContent === name);
     await vi.waitFor(() => expect(mode("Custom")?.getAttribute("aria-pressed")).toBe("true"));
+    const modelChoices = mode("Custom")?.closest("fieldset");
+    expect(modelChoices?.getAttribute("aria-label")).toBe("Main model");
+    expect(mode("Automatic")?.closest("fieldset")).toBe(modelChoices);
     expect(rows()).toHaveLength(2);
     await click(mode("Automatic"));
     await vi.waitFor(() => expect(rows()).toHaveLength(0));

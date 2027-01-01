@@ -3994,7 +3994,7 @@ msgstr "अपनी API कुंजी पेस्ट करें, फिर
 
 #: src/pages/RoutineEditor.tsx
 msgid "Paused"
-msgstr ""
+msgstr "रुका हुआ"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Pending"
@@ -7480,7 +7480,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "सिर्फ़ पढ़ने के लिए"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9281,6 +9281,219 @@ msgstr "ईमेल में नया अपडेट देखें"
 msgid "Check a calendar update"
 msgstr "कैलेंडर में बदलाव देखें"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "ऐप जोड़ें"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "किसी एक सक्रिय खाते की पुष्टि नहीं हो सकी। कनेक्शन जाँचें और पेज फिर से लोड करें।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "चैट फ़ॉलो-अप"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "चैट फ़ॉलो-अप रुके हुए हैं।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "हर Mico अपनी निजी चैट का फ़ॉलो-अप करता है।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "सिर्फ़ मुख्य Mico अपनी चैट का फ़ॉलो-अप करता है।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "बदलने पर फ़ीडबैक और मेलबॉक्स की अनुमति हट जाएगी।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "निजी सुझावों और ड्राफ़्ट के लिए एक Mico चुनें।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "दूसरे Mico भी शामिल करें"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "खर्च की सीमा साझा है। ईमेल और ड्राफ़्ट मुख्य Mico के पास रहते हैं।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} क्रेडिट"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "और फ़ॉलो-अप"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "जैसे, कल की मीटिंग में बदलाव"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google Calendar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "अगली जाँच · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "केवल अधिकृत स्रोत पढ़ता है। हर जाँच में क्रेडिट लग सकते हैं।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "समय और विषय"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "जवाब, ड्राफ़्ट और GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "इस Mico के लिए जवाब और तय समय पर जाँच चालू करें। फिर Gmail या GitHub जोड़ें।"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "सक्रिय खाते में सिर्फ़ जवाब, भेजे गए ईमेल या लिंक किए गए पुल अनुरोध पढ़े जाएँगे। कुछ भेजा नहीं जाएगा।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "{count} में से {started} Mico के लिए रोज़ाना जाँच चालू है।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "सभी ऐप"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "जाँच का समय तय करने के लिए Mico बनाएँ।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "ऑटोमेशन"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "{count} Mico के लिए रोज़ाना जाँच सेट करें"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "हर Mico सुबह 08:00 बजे अपने अधिकृत स्रोत जाँचेगा। इसमें क्रेडिट लग सकते हैं। मौजूदा समय, रुकी हुई जाँच और इवेंट जाँच बनी रहेंगी।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "रोज़ाना जाँच चालू करें"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "इन Mico को अलग-अलग जाँचें"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "कुछ जाँचना हो तभी क्रेडिट खर्च होते हैं।"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "जाँच और रिमाइंडर"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "अलर्ट का समय"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "अधिकतम चार स्रोत चुनें।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mail"
+msgstr "ईमेल"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Sources"
+msgstr "स्रोत"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "अपने आप फ़ॉलो-अप"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "आपके Micos निजी चैट में समय-सीमाएँ और लंबित जवाब पहचानते हैं।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "कनेक्शन"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "कनेक्शन लोड नहीं हो सके।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "बदलाव सेव नहीं हुए। फिर कोशिश करें।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "शुरू करने के लिए एक Mico बनाएँ।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "तय समय पर जाँच"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "चार स्रोत तक चुनें। बदलावों की समीक्षा में क्रेडिट लग सकते हैं।"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "बदलाव"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "आपका Mico या मॉडल बदल गया है। फिर शुरू करने के लिए चयन की पुष्टि करें।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "बंद"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "समय क्षेत्र"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "निजी फ़ॉलो-अप"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "इस Mico की सूचनाएँ रुकी हुई हैं।"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "चयन हटाएँ"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "लंबित काम"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "इस निजी चैट से सुझाव पाने की अनुमति दें। आपकी सूचना सेटिंग लागू होंगी। कुछ भी नहीं भेजा जाएगा।"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "डिस्कनेक्ट करने पर फ़ीडबैक और जुड़ी अनुमतियाँ हट जाएँगी। आपकी चैट बनी रहेंगी।"
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "ऑडियो"
@@ -9450,6 +9663,10 @@ msgstr "निरंतर"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "इस मोड में Codex कई घंटों तक काम कर सकता है और ज़्यादा कोटा इस्तेमाल कर सकता है।"
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "मैसेज भेजने के लिए कोई मॉडल चुनें।"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos और टूल"
@@ -9487,8 +9704,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "अपने Mico के लिए निर्देश और प्राथमिकताएँ तय करें।"
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "तय करें कि आपके Mico किन मामलों पर नज़र रखें और कितना खर्च कर सकें।"
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "फ़ॉलो-अप, जुड़े हुए खाते और सूचनाएँ प्रबंधित करें।"
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

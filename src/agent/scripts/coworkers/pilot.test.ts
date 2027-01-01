@@ -202,3 +202,20 @@ test("el evaluador rechaza compromisos, omisiones y acciones extra sin calificar
   const ok = resolve("C-02");
   assert.equal(grade(ok, { ...ok, faltan: [...ok.faltan].reverse() }).contrato, "conforme");
 });
+
+test("los perfiles enumeran las mismas claves que comprueba el evaluador", async () => {
+  const checked = new Set<string>();
+  for (const company of ["hotel", "taller"]) {
+    const desk = example(company);
+    for (const order of desk.orders) {
+      if (order.perfil === "comercial") continue;
+      const job = desk.select(order);
+      const { instrucciones } = await brief(job);
+      const list = instrucciones.match(/claves y ninguna más: ([a-z_, ]+)\./)?.[1];
+      assert.ok(list, order.perfil);
+      assert.deepEqual(list.split(/, | y /).sort(), Object.keys(draft(job)).sort());
+      checked.add(order.perfil);
+    }
+  }
+  assert.deepEqual([...checked].sort(), ["administracion", "redes"]);
+});

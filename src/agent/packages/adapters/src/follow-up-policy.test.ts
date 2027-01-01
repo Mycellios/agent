@@ -6,8 +6,12 @@ import {
   alertTime,
   followUpRequest,
   meaningful,
+  recordReview,
+  reviewAt,
   mergeFollowUps,
-  type State,
+  restoreFollowUp,
+  closeFollowUp,
+  State,
 } from "./follow-up-policy.js";
 
 const empty: State = { items: [], contextStart: 0, lastAlert: null };
@@ -55,7 +59,13 @@ it("deduplicates, checks four hours before the local deadline and accepts an evi
   expect(alertTime(item, settings, "Europe/Madrid", new Date(message.at), null)?.toISOString()).toBe(
     "2026-12-18T11:00:00.000Z",
   );
-  expect(alertTime(item, settings, "Europe/Madrid", new Date(message.at), "2026-12-18T10:00:00Z")).toBeNull();
+  expect(alertTime(item, settings, "Europe/Madrid", new Date("2026-12-18T11:00Z"), "2026-12-18T10:00:00Z")?.toISOString())
+    .toBe("2026-12-18T11:00:00.000Z");
+  const last = "2026-12-18T11:00:00Z";
+  expect(alertTime(item, settings, "UTC", new Date(last), last, [Date.parse(last)])?.toISOString())
+    .toBe("2026-12-18T11:30:00.000Z");
+  expect(alertTime({ ...item, due: "2026-12-18T11:20Z" }, settings, "UTC", new Date(last), last, [Date.parse(last)])?.toISOString())
+    .toBe("2026-12-18T11:05:00.000Z");
   expect(alertTime({ ...item, notified: true }, settings, "UTC", new Date(message.at), null)).toBeNull();
   const cancelled = mergeFollowUps(
     state,
@@ -126,4 +136,121 @@ it.each([
     expect(check(patch).conflict).toBeUndefined();
   expect(mergeFollowUps(empty, sources, { items: [], resolved: [], conflict }, settings, "UTC", "").conflict).toBeUndefined();
   expect(followUpRequest("model", sources, [], settings, "UTC", true)).toMatchObject({ max_tokens: 850 });
+});
+
+it("adapts review windows per connection, decays after inactivity and resets on useful work", () => {
+  const ordinary = { ...message, text: "¿Cómo funciona un mapa?" };
+  const start = Date.parse(ordinary.at);
+  const minutes = (state: State, primary = false, connection = "a", hours = 0) => {
+    const now = start + hours * 3600000;
+    const source = { ...ordinary, at: new Date(now).toISOString() };
+    return (reviewAt(state, [source], connection, primary, now) - now) / 60000;
+  };
+  const state = { ...empty };
+  expect(minutes(state)).toBe(1);
+  expect(minutes(state, true)).toBe(15);
+  for (const wait of [1, 15, 60, 60]) {
+    recordReview({ ...state }, state, "a", start);
+    expect(minutes(state)).toBe(wait);
+  }
+  expect(minutes(state, false, "b")).toBe(1);
+  recordReview({ ...state }, state, "b", start);
+  expect(minutes(state)).toBe(60);
+  expect(minutes(state, false, "a", 2)).toBe(15);
+  expect(minutes(state, false, "a", 4)).toBe(1);
+  expect(reviewAt(state, [ordinary, message], "a", false, start)).toBe(start + 60000);
+  const changed = mergeFollowUps(state, [message], explicitPlans([message], state, "UTC"), settings, "UTC", "key");
+  recordReview(state, changed, "a", start);
+  expect(minutes(changed)).toBe(1);
+  const correction = { ...ordinary, text: "Corrección, ya lo envié" };
+  expect(reviewAt(changed, [correction], "a", true, start)).toBe(start + 60000);
+});
+
+const correctionSource = (text: string, hour = 8) => ({
+  id: "change-" + hour, at: new Date(Date.parse(message.at) + (hour - 7) * 3600000).toISOString(), text,
+});
+function localChanges(state: State, ...messages: typeof message[]) {
+  return mergeFollowUps(state, messages, explicitPlans(messages, state, "UTC"), settings, "UTC", "");
+}
+
+it.each([
+  ["Tengo que enviar el informe mañana a las 16:00.", "Corrección, mañana a las 18:00", "Ana se encarga del informe"],
+  ["I need to send the report tomorrow at 16:00.", "Correction, tomorrow at 18:00", "Ana will handle the report"],
+])("tracks corrections and handoffs with a stable id and one reversible snapshot: %s", (text, change, handoff) => {
+  const initial = localChanges(empty, { ...message, text });
+  const plan = initial.items[0]!;
+  plan.notified = true;
+  initial.drafts = [{ permission: "p", evidence: [plan.draftKey!], kind: "commitment", text: "Obsolete" }];
+  const moved = localChanges(initial, correctionSource(change));
+  expect(moved.items).toHaveLength(1);
+  expect(moved.items[0]).toMatchObject({ id: plan.id, due: "2026-12-18T18:00:00.000Z", notified: false });
+  expect(moved.drafts).toEqual([]);
+  expect(initial.drafts).toHaveLength(1);
+  const history = moved.changes![0]!;
+  expect(history).toMatchObject({ kind: "updated", quote: change, previous: { quote: text } });
+  const restored = restoreFollowUp(State.parse(moved), plan.id, history.version, new Date("2026-12-17T08:30Z"))!;
+  expect(restored.items[0]).toMatchObject(plan);
+  expect(restoreFollowUp(restored, plan.id, history.version)).toBeNull();
+  expect(localChanges(restored, correctionSource(change)).items).toEqual(restored.items);
+  const delegated = localChanges(moved, correctionSource(handoff, 9));
+  expect(delegated.items).toHaveLength(1);
+  expect(delegated.items[0]).toMatchObject({ id: plan.id, topic: "waiting", due: null, title: handoff });
+  expect(delegated.changes).toHaveLength(1);
+  expect(delegated.changes![0]).toMatchObject({ kind: "handoff", previous: moved.items[0] });
+  expect(restoreFollowUp(delegated, plan.id, history.version)).toBeNull();
+});
+
+it("processes corrections in order in one review, then reopens a cancellation without replaying it", () => {
+  const changed = localChanges(empty, message, correctionSource("El informe pasa al sábado a las 14:00"));
+  expect(changed.items).toHaveLength(1);
+  expect(changed.items[0]?.due).toBe("2026-12-19T14:00:00.000Z");
+  const cancel = correctionSource("Cancelado el informe", 9);
+  const closed = localChanges(changed, cancel);
+  expect(closed.items).toEqual([]);
+  expect(closed.changes![0]?.kind).toBe("cancelled");
+  const row = closed.changes![0]!;
+  const reopened = restoreFollowUp(closed, row.previous.id, row.version, new Date("2026-12-17T10:00Z"))!;
+  expect(reopened.items[0]).toMatchObject(changed.items[0]!);
+  expect(localChanges(reopened, cancel)).toEqual(reopened);
+  expect(closeFollowUp(reopened, row.previous.id, cancel)).toBe(reopened);
+});
+
+it("checks references and current versions before accepting model revisions or undo", () => {
+  const before = merge([plan]);
+  const id = before.items[0]!.id;
+  const update = (text: string, replaces = id) => mergeFollowUps(before, [correctionSource(text)], {
+    items: [{ ...plan, source: "change-8", quote: text, title: "Ana revisa el informe", topic: "waiting", replaces, handoff: true }],
+    resolved: [{ source: "change-8", quote: text, id: replaces }],
+  }, settings, "UTC", "");
+  const changed = update("Informe entregado, Ana se encarga del informe");
+  expect(changed.items[0]).toMatchObject({ id, due: null, topic: "waiting" });
+  expect(changed.changes![0]?.kind).toBe("handoff");
+  changed.items[0]!.title = "Manual edit";
+  expect(restoreFollowUp(changed, id, changed.changes![0]!.version)).toBeNull();
+  expect(update("Ana se encarga del informe", "invented").items).toEqual(before.items);
+  for (const text of ["Ana no se encarga del informe", "Ana se encarga del recibo", "¿Ana se encarga del informe?", "El informe sigue pendiente"])
+    expect(update(text).items).toEqual(before.items);
+});
+
+it("leaves ambiguous, negated and invented model closures open", () => {
+  const before = localChanges(empty, message, correctionSource("Voy a enviar el informe de gastos"));
+  expect(before.items).toHaveLength(2);
+  for (const text of ["Cancelado el informe", "Ya lo hice", "No he enviado el informe", "Terminé el vuelo", "Voy a cancelar el informe"]) {
+    const changed = mergeFollowUps(before, [correctionSource(text, 9)], {
+      items: [], resolved: [{ id: before.items[0]!.id, source: "change-9", quote: text }],
+    }, settings, "UTC", "");
+    expect(changed.items).toEqual(before.items);
+  }
+});
+
+it("lets a verified peer result be reopened without reusing the old receipt", () => {
+  const before = merge([plan]);
+  const id = before.items[0]!.id;
+  const peer = { ...correctionSource("Otro Mico confirmó la entrega."), id: "peer:receipt" };
+  const closed = closeFollowUp(before, id, peer);
+  expect(closed.items).toEqual([]);
+  const row = closed.changes![0]!;
+  expect(row.kind).toBe("completed");
+  const reopened = restoreFollowUp(closed, id, row.version, new Date("2026-12-17T09:00Z"))!;
+  expect(closeFollowUp(reopened, id, peer)).toEqual(reopened);
 });

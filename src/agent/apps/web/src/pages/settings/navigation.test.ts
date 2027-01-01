@@ -1,5 +1,25 @@
 import { expect, it } from "vitest";
-import { settingsFieldMatch, settingsKeywords, settingsMatch } from "./navigation";
+import { proactivityPath, settingsFieldMatch, settingsKeywords, settingsMatch } from "./navigation";
+
+it("opens the chosen Mico without inheriting a previous task or the settings overlay", () => {
+  expect(proactivityPath("b/1", "mail")).toBe(
+    "/app/b%2F1?view=marketplace&market=apps&integration=discover-mail",
+  );
+  expect(proactivityPath("b", "calendar")).toContain("integration=discover-calendar");
+  expect(proactivityPath("b", "outlook")).toContain("integration=outlook");
+  expect(proactivityPath("b", "googlecalendar")).toContain("integration=googlecalendar");
+  expect(proactivityPath("b", "skills")).toBe(
+    "/app/b?view=marketplace&market=skills&suggest=proactivity",
+  );
+  expect(proactivityPath("b", "workflows")).toBe("/app/b?view=workflows");
+  expect(proactivityPath("b", "routines")).toBe("/app/b?view=routines");
+  expect(
+    settingsMatch(
+      { label: "Proactivity", keywords: settingsKeywords.proactivity },
+      "avisos correo",
+    ),
+  ).toBe(true);
+});
 
 it("keeps partial search until the query names a complete translated field", () => {
   const labels = ["Tema", "Micrófono", "Tamaño de la interfaz"];
@@ -58,11 +78,11 @@ it("finds proactivity by follow-up topics in English and Spanish", () => {
   expect(settingsMatch(item, "gmail contraseña")).toBe(false);
 });
 
-it("routes daily summaries and open loops to the Micos that send them", () => {
-  for (const query of ["morning brief", "RESUMEN matinal", "informe matinal", "open loops"]) {
-    expect(settingsMatch({ label: "Micos", keywords: settingsKeywords.agents }, query)).toBe(true);
+it("routes legacy review searches to the shared Proactivity section", () => {
+  for (const query of ["morning brief", "RESUMEN matinal", "informe matinal", "open loops", "JMail", "JChat", "Jarvis"]) {
+    expect(settingsMatch({ label: "Micos", keywords: settingsKeywords.agents }, query)).toBe(false);
     expect(
       settingsMatch({ label: "Proactivity", keywords: settingsKeywords.proactivity }, query),
-    ).toBe(false);
+    ).toBe(true);
   }
 });

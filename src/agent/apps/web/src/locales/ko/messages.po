@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "읽기 전용"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9280,6 +9280,219 @@ msgstr "이메일 업데이트 확인"
 msgid "Check a calendar update"
 msgstr "캘린더 변경 사항 확인"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "앱 연결"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "활성 계정을 하나로 확인할 수 없습니다. 연결을 확인하고 새로고침하세요."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "채팅 후속 확인"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "채팅 후속 확인이 일시 중지되었습니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "각 Mico는 자신의 비공개 채팅을 확인합니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "기본 Mico만 자신의 채팅을 확인합니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "변경하면 피드백과 메일함 접근 권한이 삭제됩니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "비공개 제안과 초안을 받을 Mico를 선택하세요."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "다른 Mico 포함"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "지출 한도는 공유합니다. 메일과 초안은 기본 Mico에만 유지됩니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "크레딧 {0}개"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "추가 후속 확인"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "예를 들어 내일 회의 변경 사항"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google 캘린더"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "다음 확인 · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "허용된 출처만 읽습니다. 확인할 때마다 크레딧을 사용할 수 있습니다."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "일정 및 확인할 내용"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "답장, 초안 및 GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "이 Mico의 답장과 예약 확인을 켠 후 Gmail 또는 GitHub를 연결하세요."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "활성 계정에서 답장, 보낸 메일 또는 연결된 풀 리퀘스트를 읽기 전용으로 확인합니다. 아무것도 보내지 않습니다."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "Mico {count}개 중 {started}개에 매일 확인을 설정했습니다."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "모든 앱"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "확인을 예약하려면 Mico를 만드세요."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "자동화"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "Mico {count}개에 매일 확인 설정"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "각 Mico는 08:00에 허용된 출처를 확인합니다. 크레딧을 사용할 수 있습니다. 기존 일정, 일시 중지 및 이벤트 확인은 유지됩니다."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "매일 확인 켜기"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "이 Mico를 개별적으로 확인하세요"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "확인할 내용이 있을 때만 크레딧을 사용합니다."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "확인 및 알림"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "알림 시간대"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "소스를 최대 네 개까지 선택하세요."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mail"
+msgstr "메일"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Sources"
+msgstr "출처"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "자동 후속 확인"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Mico가 비공개 채팅에서 마감일과 답장을 기다리는 항목을 찾습니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "연결"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "연결을 불러올 수 없습니다."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "변경 내용을 저장할 수 없습니다. 다시 시도해 주세요."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "먼저 Mico를 만드세요."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "예약된 확인"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "출처를 최대 네 개까지 선택하세요. 변경 사항 확인에 크레딧이 사용될 수 있습니다."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "변경 사항"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Mico 또는 모델이 변경되었습니다. 다시 시작하려면 선택을 확인하세요."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "끔"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "시간대"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "비공개 후속 확인"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "이 Mico의 알림이 일시 중지되었습니다."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "선택 해제"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "대기 중인 항목"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "이 비공개 채팅의 제안을 허용합니다. 현재 알림 설정이 적용됩니다. 외부로 전송되지 않습니다."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "연결을 해제하면 피드백과 연결된 권한이 삭제됩니다. 채팅은 유지됩니다."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "오디오"
@@ -9449,6 +9662,10 @@ msgstr "지속"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "지속 모드에서는 Codex가 몇 시간 동안 작업할 수 있으며 더 많은 할당량을 사용할 수 있습니다."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "메시지를 보내려면 모델을 선택하세요."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 및 도구"
@@ -9486,8 +9703,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Mico의 지침과 환경설정을 관리하세요."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Mico가 후속 확인할 항목과 지출 한도를 정하세요."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "후속 확인, 연결된 계정 및 알림을 관리하세요."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

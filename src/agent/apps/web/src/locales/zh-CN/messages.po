@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "只读"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9478,6 +9478,211 @@ msgstr "查看邮件动态"
 msgid "Check a calendar update"
 msgstr "查看日历变更"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "连接应用"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "无法确定唯一的活跃账户。请检查连接并重新加载。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "聊天跟进"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "聊天跟进已暂停。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "每个 Mico 只跟进自己的私聊。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "仅主 Mico 跟进自己的聊天。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "切换后将清除反馈并移除邮箱访问权限。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "选择一个 Mico 提供私密建议和草稿。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "包括其他 Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "所有 Mico 共享支出上限。只有主 Mico 能访问邮件和草稿。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} 积分"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "更多跟进"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "例如，明天的会议变动"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google 日历"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "下次检查 · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "只读取已授权的来源。每次检查可能消耗积分。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "时间与关注内容"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "回复、草稿和 GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "为此 Mico 启用回复和定时检查，然后连接 Gmail 或 GitHub。"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "使用活跃账户只读查看回复、已发送邮件或关联的拉取请求。不会发送任何内容。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "已为 {count} 个 Mico 中的 {started} 个启用每日检查。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "全部应用"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "创建一个 Mico 来安排检查。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "自动化"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "为 {count} 个 Mico 设置每日检查"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "每个 Mico 将于每天 08:00 检查已授权的来源，可能消耗积分。已有的计划、暂停和事件检查保持不变。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "启用每日检查"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "单独检查这些 Mico"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "仅在有待检查内容时消耗积分。"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "检查与提醒"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "提醒时段"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "最多可选择四个来源。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "自动跟进"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "你的 Mico 会在私聊中发现截止日期和待回复的消息。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "连接"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "无法加载连接。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "无法保存更改，请重试。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "请先创建一个 Mico。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "定期检查"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "最多选择四个来源。查看变更可能会消耗点数。"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "变更"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "你的 Mico 或模型已更改。确认选择后即可继续。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "关闭"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "时区"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "私密跟进"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "此 Mico 的通知已暂停。"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "清除选择"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "待办事项"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "允许根据此私聊提供建议，沿用当前通知设置。不会对外发送任何内容。"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "断开连接将清除反馈和关联权限。聊天记录会保留。"
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "音频"
@@ -9647,6 +9852,10 @@ msgstr "持续"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "持续模式让 Codex 可以连续工作数小时，可能会消耗更多配额。"
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "请选择模型以发送消息。"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 和工具"
@@ -9684,8 +9893,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "为 Mico 设置指令和偏好。"
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "选择 Mico 要跟进的事项和支出上限。"
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "管理跟进事项、已关联的账号和通知。"
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

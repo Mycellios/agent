@@ -13,6 +13,7 @@ const CHAT_TOOL_NAMES = new Set([
   "ask_user",
   QUICK_CHAT_REACTION_TOOL,
   "remember",
+  "proactivity_items",
   "browser_navigate",
   "browser_snapshot",
   "browser_act",
@@ -108,7 +109,8 @@ export class RuntimeToolCatalog {
   private recent: ConnectorTool[] = [];
 
   definitionsForModel(): ConnectorTool[] {
-    return [...(this.active ??= [...this.page([]), ...this.controls])];
+    this.active ??= [...this.page([]), ...this.controls];
+    return [...this.active];
   }
   search(args: Record<string, unknown>) {
     return searchCatalog(this.entries, args);

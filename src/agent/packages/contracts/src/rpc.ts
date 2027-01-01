@@ -1,5 +1,5 @@
 import { PanelRoutines, PanelRoutineChange, DashboardReference, PanelSync, PanelSnapshot, PanelSource, PanelReading, PanelSources } from "./dashboard.js";
-import { AssistanceView, AssistanceUpdate } from "./assistance.js";
+import { AssistanceView, AssistanceUpdate, FollowUpProfile } from "./assistance.js";
 import {
   HostedWebAgent,
   HostedWebCard,
@@ -623,7 +623,7 @@ export const appContract = {
   },
   /** A Mico's proactive look (specs/proactive-micos, phase 2): the owner's switch, frequency and focus. */
   proactive: {
-    status: oc.input(z.object({ botId: Id })).output(ProactiveLookState),
+    status: oc.input(z.object({ botId: Id, includeAccounts: z.boolean().optional() })).output(ProactiveLookState),
     update: oc.input(ProactiveLookUpdate).output(ProactiveLookState),
     /** Runs one look now. It never counts toward the daily limit and is not held back by it. */
     runNow: oc
@@ -669,6 +669,7 @@ export const appContract = {
     followUpNotice: oc.input(z.object({
       action: z.enum(["show", "read"]), id: z.string().min(1).max(200).optional(),
     }).strict()).output(z.object({ id: z.string() }).nullable()),
+    followUpProfile: oc.input(z.object({ v: z.literal(2) }).strict().optional()).output(FollowUpProfile.nullable()),
     assistance: oc.output(AssistanceView),
     updateAssistance: oc.input(AssistanceUpdate).output(AssistanceView),
     updateMicos: oc.input(MicoSettingsUpdate).output(MicoSettingsState),

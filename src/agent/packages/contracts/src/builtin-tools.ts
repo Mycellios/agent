@@ -88,6 +88,7 @@ export const BUILTIN_TOOL_NAMES = [
   "read_local_memory",
   "forget_memory",
   "task_catalog",
+  "proactivity_items",
   "scratchpad_list",
   "scratchpad_add",
   "scratchpad_update",

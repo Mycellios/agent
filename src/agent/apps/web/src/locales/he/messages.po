@@ -7478,7 +7478,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "קריאה בלבד"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9279,6 +9279,219 @@ msgstr "בדיקת עדכון בדואר"
 msgid "Check a calendar update"
 msgstr "בדיקת שינוי ביומן"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "חיבור אפליקציה"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "לא ניתן לזהות חשבון פעיל יחיד. יש לבדוק את החיבור ולטעון מחדש."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "מעקב אחר שיחות"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "המעקב אחר שיחות מושהה."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "כל Mico עוקב אחר השיחה הפרטית שלו."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "רק ה־Mico הראשי עוקב אחר השיחות שלו."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "החלפה תמחק את המשוב ואת הגישה לתיבת הדואר."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "יש לבחור Mico לקבלת הצעות וטיוטות פרטיות."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "הכללת שאר ה־Micos"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "מגבלת ההוצאה משותפת. הדואר והטיוטות נשארים אצל ה־Mico הראשי."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} קרדיטים"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "פריטים נוספים למעקב"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "למשל, שינויים בפגישות מחר"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "יומן Google"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "הבדיקה הבאה · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "קריאה של מקורות מורשים בלבד. כל בדיקה עשויה לצרוך קרדיטים."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "תזמון ומיקוד"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "תשובות, טיוטות ו־GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "יש להפעיל תשובות ובדיקות מתוזמנות עבור ה־Mico הזה ואז לחבר את Gmail או GitHub."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "החשבון הפעיל משמש לקריאה בלבד של תשובות, הודעות שנשלחו או בקשות משיכה מקושרות. דבר לא נשלח."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "בדיקות יומיות הופעלו עבור {started} מתוך {count} Micos."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "כל האפליקציות"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "כדי לתזמן בדיקות יש ליצור Mico."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "אוטומציה"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "הגדרת בדיקות יומיות עבור {count} Micos"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "כל Mico יבדוק את המקורות המורשים בשעה 08:00. ייתכן שימוש בקרדיטים. לוחות הזמנים, ההשהיות ובדיקות האירועים הקיימים יישמרו."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "הפעלת בדיקות יומיות"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "יש לבדוק את ה־Micos האלה בנפרד"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "קרדיטים נצרכים רק כשיש מה לבדוק."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "בדיקות ותזכורות"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "שעות התראות"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "אפשר לבחור עד ארבעה מקורות."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mail"
+msgstr "דואר"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Sources"
+msgstr "מקורות"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "מעקב אוטומטי"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "המיקואים שלך מזהים מועדים ותשובות ממתינות בצ׳אטים פרטיים."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "חיבורים"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "לא ניתן לטעון את החיבורים."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "לא ניתן לשמור את השינויים. נסו שוב."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "כדי להתחיל יש ליצור Mico."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "בדיקות מתוזמנות"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "אפשר לבחור עד ארבעה מקורות. בדיקת שינויים עשויה לצרוך קרדיטים."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "שינויים"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "ה־Mico או המודל שלך השתנו. יש לאשר את הבחירה כדי להמשיך."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "כבוי"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "אזור זמן"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "מעקבים פרטיים"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "ההתראות של ה־Mico הזה מושהות."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "ניקוי הבחירה"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "פריטים בהמתנה"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "אפשר לקבל הצעות מהצ׳אט הפרטי הזה לפי העדפות ההתראה שלך. דבר לא יישלח."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "הניתוק מוחק משוב והרשאות מקושרות. הצ׳אטים שלך יישמרו."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "שמע"
@@ -9448,6 +9661,10 @@ msgstr "מתמשך"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "במצב מתמשך Codex יכול לעבוד במשך שעות ועשוי לנצל יותר מהמכסה."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "כדי לשלוח הודעות, יש לבחור מודל."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "מיקואים וכלים"
@@ -9485,8 +9702,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "הגדרת הנחיות והעדפות למיקו שלך."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "בחירת הנושאים למעקב ומגבלת ההוצאות של המיקו שלך."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "ניהול המעקב, החשבונות המחוברים וההתראות."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

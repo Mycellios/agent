@@ -3993,7 +3993,7 @@ msgstr "Cole sua chave de API e teste novamente."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Paused"
-msgstr ""
+msgstr "Em pausa"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Pending"
@@ -7479,7 +7479,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Read only"
-msgstr ""
+msgstr "Somente leitura"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Needs authorization"
@@ -9280,6 +9280,219 @@ msgstr "Confira uma novidade no seu e-mail"
 msgid "Check a calendar update"
 msgstr "Confira uma mudança na agenda"
 
+#: src/pages/SettingsOverlay.tsx
+#: src/pages/settings/MicoChecks.tsx
+msgid "Connect an app"
+msgstr "Conectar aplicativo"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Could not verify a single active account. Check the connection and reload."
+msgstr "Não foi possível identificar uma única conta ativa. Verifique a conexão e recarregue a página."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups"
+msgstr "Acompanhamento de conversas"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Chat follow-ups are paused."
+msgstr "O acompanhamento está pausado."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Each Mico follows its own private chat."
+msgstr "Cada Mico acompanha sua própria conversa privada."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Only the primary Mico follows its chats."
+msgstr "Só o Mico principal acompanha suas conversas."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Switching clears feedback and mailbox access."
+msgstr "Ao trocar, as avaliações são apagadas e o acesso à caixa de entrada é removido."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Choose one for private suggestions and drafts."
+msgstr "Escolha um Mico para sugestões e rascunhos privados."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Include other Micos"
+msgstr "Incluir outros Micos"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "They share the spending limit. Mail and drafts stay with the primary Mico."
+msgstr "Eles compartilham o limite de gastos. Os e-mails e rascunhos ficam com o Mico principal."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "{0} Credits"
+msgstr "{0} Créditos"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "More follow-ups"
+msgstr "Mais acompanhamentos"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "For example, changes to tomorrow’s meetings"
+msgstr "Por exemplo, mudanças nas reuniões de amanhã"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Google Calendar"
+msgstr "Google Agenda"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Next check · {next}"
+msgstr "Próxima verificação · {next}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Reads permitted sources. Each review may use Credits."
+msgstr "Lê apenas fontes autorizadas. Cada verificação pode consumir Créditos."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Schedule and focus"
+msgstr "Horário e foco"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Replies, drafts and GitHub"
+msgstr "Respostas, rascunhos e GitHub"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Turn on Replies and scheduled reviews for this Mico, then connect Gmail or GitHub."
+msgstr "Ative as respostas e as verificações agendadas deste Mico e conecte o Gmail ou o GitHub."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Use the active account for read-only checks of replies, Sent or linked pull requests. Nothing is sent."
+msgstr "A conta ativa permite apenas consultar respostas, mensagens enviadas ou pull requests vinculados. Nada é enviado."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Daily reviews enabled for {started} of {count} Micos."
+msgstr "Verificações diárias ativadas para {started} de {count} Micos."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "All apps"
+msgstr "Todos os apps"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to schedule reviews."
+msgstr "Crie um Mico para agendar verificações."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Automation"
+msgstr "Automação"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Set up daily reviews for {count} Micos"
+msgstr "Configurar a verificação diária de {count} Micos"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Each Mico will review its permitted sources at 08:00. Reviews may use Credits. Existing schedules, pauses and event checks stay as they are."
+msgstr "Cada Mico consultará suas fontes autorizadas às 08:00. Isso pode consumir Créditos. Horários, pausas e verificações de eventos existentes serão mantidos."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Enable daily reviews"
+msgstr "Ativar verificações diárias"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Check these Micos individually"
+msgstr "Verificar estes Micos separadamente"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Uses Credits only when there is something to review."
+msgstr "Só consome Créditos quando há algo a verificar."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Reviews and reminders"
+msgstr "Verificações e lembretes"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Alert hours"
+msgstr "Horário de alertas"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose up to four sources."
+msgstr "Escolha até quatro fontes."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mail"
+msgstr "E-mail"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Sources"
+msgstr "Fontes"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Automatic follow-ups"
+msgstr "Acompanhamento automático"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Micos spot deadlines and pending replies in private chats."
+msgstr "Seus Micos identificam prazos e respostas pendentes nas conversas privadas."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Connections"
+msgstr "Conexões"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not load connections."
+msgstr "Não foi possível carregar as conexões."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Could not save changes. Try again."
+msgstr "Não foi possível salvar as alterações. Tente de novo."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Create a Mico to get started."
+msgstr "Crie um Mico para começar."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Scheduled reviews"
+msgstr "Verificações agendadas"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Choose up to four sources. Reviewing changes may use Credits."
+msgstr "Escolha até quatro fontes. A análise de alterações pode consumir Créditos."
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Changes"
+msgstr "Alterações"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Seu Mico ou modelo mudou. Confirme a seleção para retomar."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Off"
+msgstr "Desativado"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Time zone"
+msgstr "Fuso horário"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Private follow-ups"
+msgstr "Acompanhamentos privados"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Notifications are paused for this Mico."
+msgstr "As notificações deste Mico estão pausadas."
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Clear selection"
+msgstr "Limpar seleção"
+
+#: src/pages/settings/MicoChecks.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/settings/ProactivitySettings.tsx
+msgid "Pending items"
+msgstr "Pendências"
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Allow suggestions from this private chat. Your alert preferences apply. Nothing is sent."
+msgstr "Permita sugestões desta conversa privada conforme suas preferências de aviso. Nada será enviado."
+
+#: src/pages/settings/PrimarySources.tsx
+msgid "Disconnecting clears feedback and linked permissions. Your chats stay intact."
+msgstr "A desconexão remove avaliações e permissões vinculadas. Suas conversas serão mantidas."
+
 #: src/components/call/LiveCall.tsx
 msgid "Audio"
 msgstr "Áudio"
@@ -9449,6 +9662,10 @@ msgstr "Persistente"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "O modo persistente permite que o Codex trabalhe por horas e pode consumir mais da sua cota."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Escolha um modelo para enviar mensagens."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos e ferramentas"
@@ -9486,8 +9703,8 @@ msgid "Set instructions and preferences for your Micos."
 msgstr "Defina instruções e preferências para seus Micos."
 
 #: src/pages/settings/section-description.ts
-msgid "Choose what your Micos follow up on and how much they can spend."
-msgstr "Escolha o que seus Micos acompanham e quanto podem gastar."
+msgid "Manage follow-ups, connected accounts and alerts."
+msgstr "Gerencie os acompanhamentos, as contas conectadas e os avisos."
 
 #: src/pages/settings/section-description.ts
 msgid "Choose how to select a model and connect your providers."

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { LookEventSource } from "@mycellios/contracts";
 import {
   chiefOfStaffEnabled,
   isNeedsYouItemHeld,
@@ -6,6 +7,7 @@ import {
   proactiveLooksEnabled,
 } from "@mycellios/core";
 import type { Prisma } from "@mycellios/db";
+import { automaticAlertAllowed, automaticReviewsEnabled } from "./assistance-store.js";
 import { readNeedsYouStates } from "./needs-you-state.js";
 import { parseProactiveEventState } from "./proactive-event-state.js";
 import { jarvisAccount } from "./proactive-jarvis.js";
@@ -52,18 +54,22 @@ export function immediateLook(
   return due > now && due - now <= 4 * 3_600_000;
 }
 
-export type LookSource = "gmail" | "calendar" | "jmail" | "jchat" | "multiple";
+export type LookSource = LookEventSource | "multiple";
 
 export function connectorSource(previous: LookSource | undefined, tool: string) {
-  const source = /(?:^|_)jmail_sender_(?:search_threads|read_thread)$/i.test(tool)
-    ? "jmail"
-    : /(?:^|_)jarvis_chat_incoming$/i.test(tool)
-      ? "jchat"
-      : /(?:^|_)gmail_/i.test(tool)
-        ? "gmail"
-        : /(?:^|_)google_?calendar_/i.test(tool)
-          ? "calendar"
-          : undefined;
+  const source: LookSource | undefined = /(?:^|_)gmail_/i.test(tool)
+    ? "gmail"
+    : /(?:^|_)google_?calendar_/i.test(tool)
+      ? "calendar"
+      : /(?:^|_)outlook_list_messages$/i.test(tool)
+        ? "outlook_mail"
+        : /(?:^|_)outlook_list_events$/i.test(tool)
+          ? "outlook_calendar"
+          : /(?:^|_)jmail_sender_(?:search_threads|read_thread)$/i.test(tool)
+            ? "jmail"
+            : /(?:^|_)jarvis_chat_incoming$/i.test(tool)
+              ? "jchat"
+              : undefined;
   if (!source) return previous;
   return previous && source !== previous ? "multiple" : source;
 }
@@ -112,7 +118,7 @@ export async function currentLook(
     },
     select: { id: true, watchState: true },
   });
-  if (!routine) return false;
+  if (!routine || !(await automaticReviewsEnabled(tx, userId))) return false;
   if (run.clientNonce?.startsWith("look-event:")) {
     // A connection can be replaced while the model is drafting a private summary.
     const { review, snapshots } = parseProactiveEventState(routine.watchState);
@@ -147,7 +153,7 @@ export async function currentLook(
 }
 
 /** A held-back Mico, a paused routine or an unreadable preference cannot push through the list. */
-export async function lookMayNotify(db: Prisma.TransactionClient, run: LookRun) {
+export async function lookMayNotify(db: Prisma.TransactionClient, run: LookRun, now = new Date()) {
   if (!run.routineId || !proactiveLooksEnabled()) return false;
   const { spaceId, userId, botId } = run;
   const routine = await db.routine.findFirst({
@@ -164,9 +170,8 @@ export async function lookMayNotify(db: Prisma.TransactionClient, run: LookRun) 
     },
     select: { id: true },
   });
-  if (!routine) return false;
+  if (!routine || !(await automaticAlertAllowed(db, run, now))) return false;
   if (!chiefOfStaffEnabled()) return true;
-  const now = new Date();
   const target = { kind: "raised_look" as const, botId };
   const { rows, full } = await readNeedsYouStates(db, { spaceId, userId }, now, target);
   return (
