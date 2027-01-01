@@ -980,7 +980,7 @@
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside
-  that deadline. Qualify first language entry and returning-user Settings navigation.
+  that deadline. Web opens directly with the saved or browser locale. First-time visitors can request the picker with ?chooseLanguage=1 on /sign-in or /app. Qualify Desktop first language entry and returning-user Settings navigation.
 - While route or panel content first loads, reuse the kit's Skeleton through
   LoadingSkeleton with the destination's layout. Retain populated content during
   background reads and preserve errors, empty states and in-progress actions.
