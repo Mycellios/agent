@@ -23,7 +23,19 @@ const HOURS = Array.from({ length: OPEN_LOOPS_HOUR_MAX - OPEN_LOOPS_HOUR_MIN + 1
  * changes its hour or runs it now. Each check that finds something is a model turn paid with the
  * owner's Credits; with nothing open it costs nothing.
  */
-export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
+export function OpenLoopsSettings({
+  bots,
+  compact,
+  disabled,
+  onBusyChange,
+  onAvailabilityChange,
+}: {
+  bots: Bot[];
+  compact?: boolean;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+  onAvailabilityChange?: () => void;
+}) {
   const { t } = useLingui(), client = useSpaceRpc();
   const loops = client.openLoops;
   const [botId, setBotId] = useState(bots[0]?.id ?? "");
@@ -47,6 +59,10 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
       });
     return () => { gone = true; };
   }, [client, selected]);
+  useEffect(() => {
+    onBusyChange?.(saving);
+    return () => onBusyChange?.(false);
+  }, [saving, onBusyChange]);
   if (!loops || bots.length === 0 || missing === client) return null;
   const bot = bots.find((item) => item.id === selected);
   // The server's own rule (Pi loop, and not a model that lives on the Mico's PC): a check that is off
@@ -59,6 +75,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
     lock.current = true; setSaving(true); setError(""); setNotice("");
     try {
       setLoaded({ client, botId: selected, state: await loops.update({ botId: selected, ...patch }) });
+      if (patch.enabled !== undefined) onAvailabilityChange?.();
     } catch {
       setError(t`Could not save the evening check. Try again.`);
     } finally { lock.current = false; setSaving(false); }
@@ -77,20 +94,42 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   // Turning on needs the server's switch, a time zone and a Mico on the server's model; turning off
   // works whenever the check is on. With the server's switch off the status is a fixed off state
   // (available and enabled both false), so nothing here can be changed or run.
-  const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
+  const canSwitch =
+    Boolean(state) &&
+    !disabled &&
+    !saving &&
+    !state!.unreadable &&
     (state!.enabled || (available && Boolean(timezone) && onServer));
   // On by default but not made yet (no saved setting, no routine): choosing an hour or Run now makes
   // it, which needs a time zone first.
   const notMadeYet = Boolean(state?.enabled && !state.routineId);
   // The server says it cannot run here (a model on the Mico's PC) or cannot be made yet (no free
   // routine slot, or another routine has its name): choosing an hour or Run now would only be refused.
-  const blocked = state?.pausedReason === "engine" || state?.pausedReason === "routine_limit" || state?.pausedReason === "name_taken";
-  const locked = !state || saving || !available || state.unreadable || !onServer || blocked || (notMadeYet && !timezone);
-  const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
-  return <SettingsGroup title={t`Evening check of open loops`}>
-    <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
-      <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
-      <p className="text-sm text-muted-foreground">{t`On by default for every Mico. Turn it off here whenever you want.`}</p>
+  const blocked =
+    state?.pausedReason === "engine" ||
+    state?.pausedReason === "routine_limit" ||
+    state?.pausedReason === "name_taken";
+  const locked =
+    disabled ||
+    !state ||
+    saving ||
+    !available ||
+    state.unreadable ||
+    !onServer ||
+    blocked ||
+    (notMadeYet && !timezone);
+  const lastCheck = state?.lastCheckAt
+    ? new Date(state.lastCheckAt).toLocaleString(undefined, {
+        timeZone: timezone ?? undefined,
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : null;
+  const help = t`In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`;
+  return <SettingsGroup title={compact ? undefined : t`Evening check of open loops`}>
+    <div className={compact ? "space-y-2 py-2 empty:hidden" : "space-y-3 px-4 py-3"} data-testid="open-loops-settings">
+      {!compact && <p className="text-sm text-muted-foreground">{help}</p>}
+      {!compact && <p className="text-sm text-muted-foreground">{t`On by default for every Mico. Turn it off here whenever you want.`}</p>}
       {bots.length > 1 && <OptionSelect aria-label={t`Choose a Mico`} value={selected} disabled={saving}
         options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}
@@ -101,19 +140,21 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
       {state?.pausedReason === "routine_limit" && <p role="status" className="text-sm">{t`Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check.`}</p>}
       {state?.pausedReason === "name_taken" && <p role="status" className="text-sm">{t`Not set up yet: another active routine of this Mico is already called "Open loops". Rename, pause or delete it to make room for the evening check.`}</p>}
     </div>
-    <SettingsRow label={t`Check open loops in the evening`}
-      description={state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
+    <SettingsRow label={t`Check open loops in the evening`} layout="inline"
+      help={compact ? { label: t`Evening check of open loops`, description: help } : undefined}
+      description={compact && state?.available && timezone ? t`Uses Credits only when there is something to review.` : state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
       control={<Switch aria-label={t`Check open loops in the evening`} checked={state?.enabled ?? false}
         disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
-    <SettingsRow label={t`Evening time`}
+    {(!compact || state?.enabled) && <SettingsRow label={t`Evening time`} layout="inline"
+      description={compact && timezone ? timezone : undefined}
       control={<OptionSelect aria-label={t`Evening time`} value={String(state?.hour ?? OPEN_LOOPS_DEFAULT_HOUR)} disabled={locked}
         options={HOURS.map((value) => ({ value: String(value), label: `${value}:00` }))}
-        onValueChange={(value) => { const next = HOURS.find((item) => String(item) === value); if (next !== undefined) void change({ hour: next }); }} />} />
-    <div className="space-y-3 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+        onValueChange={(value) => { const next = HOURS.find((item) => String(item) === value); if (next !== undefined) void change({ hour: next }); }} />} />}
+    <div className={compact ? "space-y-2 py-2 empty:hidden" : "space-y-3 px-4 py-3"}>
+      {(!compact || state?.enabled) && <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{lastCheck ? t`Last evening check: ${lastCheck}` : t`Run now does not use up the evening check.`}</p>
-        <Button size="sm" disabled={saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer || blocked} onClick={() => void runNow()}>{t`Run now`}</Button>
-      </div>
+        <Button size="sm" variant={compact ? "secondary" : "default"} disabled={disabled || saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer || blocked} onClick={() => void runNow()}>{t`Run now`}</Button>
+      </div>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>

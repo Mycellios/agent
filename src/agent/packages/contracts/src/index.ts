@@ -100,6 +100,8 @@ export * from "./hosted-webs.js";
 export * from "./hosted-web-db.js";
 export * from "./mico-settings.js";
 export * from "./assistance.js";
+export * from "./global-follow-ups.js";
+export * from "./follow-up-sync.js";
 export * from "./needs-you.js";
 export * from "./mico-transfer.js";
 export * from "./learned-skills.js";

@@ -374,7 +374,7 @@ import { HostComputerPrompt } from "./HostComputerPrompt";
 import { ResizableSidePanel } from "./ResizableSidePanel";
 import { RoutineEditor } from "./RoutineEditor";
 import { SpaceSearchResults } from "./SpaceSearch";
-import { settingsKeywords } from "./settings/navigation";
+import { proactivityPath, settingsKeywords } from "./settings/navigation";
 import { ChatPreferences } from "./onboarding/FirstRunPreferences";
 import { AgentImportForm } from "./shell/agent-import";
 import { BotSettings } from "./shell/bot-panel";
@@ -6539,6 +6539,16 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       }>
         {overlay?.kind === "settings" ? (
           <SettingsOverlay
+            onOpenApps={guestMode ? undefined : () => showMarketplace("apps")}
+            onOpenSkills={guestMode ? undefined : () => showMarketplace("skills")}
+            onOpenWorkspace={guestMode ? undefined : (id, target) => {
+              if (!userId || !currentSpaceId || !bots.some(bot => bot.id === id && bot.spaceId === currentSpaceId)) return;
+              if (activityMode) toggleActivityMode();
+              reviewWorkspace?.hide();
+              setPanel(null);
+              setOverlay(null);
+              openSpaceChat(currentSpaceId, proactivityPath(id, target));
+            }}
             voiceTarget={!newConversation && !inGroup && active && active.spaceId === currentSpaceId
               ? { id: active.id, name: active.name, providerReady: voiceStatus?.ready, transcribe: voiceStatus?.transcribe }
               : undefined}

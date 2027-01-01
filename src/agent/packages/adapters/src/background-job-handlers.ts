@@ -22,6 +22,7 @@ import { settleCallRequest } from "./call-request.js";
 import { pollT3CodeWatch } from "./t3-code-watch.js";
 import { autoStartPlan } from "./plan-autostart.js";
 import type { CloudAgentConnection } from "./cloud-agent-factory.js";
+import { wakeProactiveMeetings } from "./proactive-meetings.js";
 import { wakeProactiveEvents } from "./proactive-event-scheduling.js";
 import { pollCloudAgent } from "./cloud-agent-poll.js";
 import { expireComputerControl } from "./computer-control.js";
@@ -185,6 +186,8 @@ export function createBackgroundJobHandlers(deps: {
       await drainMessaging();
     },
     "routine.wakeup": asOwner(routine, async (payload) => {
+      // A calendar outage must not prevent the normal event or routine wakeup.
+      await wakeProactiveMeetings({ ...deps, connector: deps.executor.connector }, payload).catch(() => undefined);
       if (await wakeProactiveEvents({ ...deps, connector: deps.executor.connector }, payload)) return;
       await deps.executor.wakeRoutine(payload.routineId, payload.scheduledFor);
     }),

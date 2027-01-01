@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderFollowUps, recentAlert } from "./follow-up-priority.js";
 import { TimeZoneSchema } from "./domain.js";
 import { FollowUpSettings } from "./mico-settings.js";
 
@@ -23,7 +24,16 @@ export const AssistanceEvent = z.object({
   action: z.enum(["useful", "dismiss", "later", "stop", "sent", "answered", "declined"]),
 });
 export type AssistanceEvent = z.infer<typeof AssistanceEvent>;
+export const PlanChange = z.object({
+  id, version: id, title: z.string(), before: z.string(), after: z.string(), at: z.number(),
+  kind: z.enum(["completed", "cancelled", "updated", "handoff"]),
+});
+export type PlanChange = z.infer<typeof PlanChange>;
 export const AssistanceOffer = z.object({
+  planChange: PlanChange.optional(),
+  sourceBotId: id.optional(),
+  pinned: z.boolean().optional(),
+  alertAt: z.number().int().positive().optional(),
   id,
   kind: AssistanceKind,
   title: z.string(),
@@ -36,17 +46,57 @@ export const AssistanceOffer = z.object({
   useful: z.boolean(),
 });
 export type AssistanceOffer = z.infer<typeof AssistanceOffer>;
+export function followUpList(offers: AssistanceOffer[], now: number, lastAlertAt?: number) {
+  let last = recentAlert(lastAlertAt, now) ? lastAlertAt : 0;
+  for (const item of offers) if (recentAlert(item.alertAt, now)) last = Math.max(last, item.alertAt);
+  const rows = offers.map(item => ({ item }));
+  const { first, more, later } = orderFollowUps(rows, now, row => last > 0 && row.item.alertAt === last);
+  const unwrap = (row: typeof rows[number]) => row.item;
+  return { first: first.map(unwrap), more: more.map(unwrap), later: later.map(unwrap) };
+}
+
+export const FollowUpProfile = z.object({
+  userId: id, revision: z.number().int().nonnegative(), at: z.number().int().nonnegative(),
+  alerts: z.boolean(), startHour: z.number().int().min(0).max(23),
+  endHour: z.number().int().min(1).max(24), zone: TimeZoneSchema,
+  settings: FollowUpSettings.optional(),
+}).strict().refine(profile => profile.startHour < profile.endHour && (!profile.settings ||
+  (profile.startHour === profile.settings.startHour && profile.endHour === profile.settings.endHour)));
+export type FollowUpProfile = z.infer<typeof FollowUpProfile>;
 export const AssistanceView = z.object({
+  profileVersion: z.literal(2).optional(),
+  profileUserId: id.optional(),
+  canPin: z.boolean().optional(),
+  planHistory: z.array(PlanChange).optional(),
+  profileAt: z.number().int().nonnegative().optional(),
+  profileAlerts: z.boolean().optional(),
   revision: z.number(),
   settings: FollowUpSettings,
   zone: z.string(),
   primaryId: id.nullable(),
+  // Absent on hosts that only support follow-ups on the primary Mico.
+  includeOtherMicos: z.boolean().optional(),
+  canUseActiveAccount: z.boolean().optional(),
+  canConnectChat: z.boolean().optional(),
+  linkedChat: z.boolean().optional(),
   controls: AssistanceControls,
   available: z.boolean(),
   confirm: z.boolean(),
   notify: z.boolean(),
-  bots: z.array(z.object({ id, name: z.string(), model: z.string(), version: id })),
-  mailboxes: z.array(z.object({ id, name: z.string(), version: id, personal: z.boolean().optional() })),
+  /** Absent on clients that still use the primary's contact preference alone. */
+  alertsEnabled: z.boolean().optional(),
+  bots: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      model: z.string(),
+      version: id,
+      canStartDaily: z.boolean().optional(),
+    }),
+  ),
+  mailboxes: z.array(
+    z.object({ id, name: z.string(), version: id, personal: z.boolean().optional() }),
+  ),
   githubAccounts: z
     .array(z.object({ id, name: z.string(), version: id, personal: z.boolean().optional() }))
     .optional(),
@@ -69,6 +119,7 @@ export const AssistanceView = z.object({
   signalKey: z.string().optional(),
   drafts: z.boolean().optional(),
   noticeId: id.optional(),
+  lastAlertAt: z.number().int().positive().optional(),
   canCheck: z.boolean().optional(),
   mailStatus: z.enum(["off", "pending", "checked", "unavailable"]),
   checkedAt: z.number().nullable(),
@@ -81,6 +132,13 @@ export const AssistanceView = z.object({
 });
 export type AssistanceView = z.infer<typeof AssistanceView>;
 export const AssistanceChange = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("connectChat"), botId: id, version: id }).strict(),
+  z.object({ kind: z.literal("restore"), id, version: id }).strict(),
+  z.object({ kind: z.literal("pin"), id, enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("syncProfile"), userId: id, at: z.number().int().positive(), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24), zone: TimeZoneSchema, alerts: z.boolean(), settings: FollowUpSettings.optional() }).strict(),
+  z.object({ kind: z.literal("alerts"), enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("otherMicos"), enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("activeAccount"), id, version: id }).strict(),
   z
     .object({
       kind: z.literal("topics"),

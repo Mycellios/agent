@@ -10,6 +10,8 @@ import {
   currentSessionGeneration,
   loadSessionToken,
   loadVerifiedIntegrationsScope,
+  readFollowUpSnapshot,
+  writeFollowUpSnapshot,
   registerSessionDiskCache,
   restoreSessionToken,
   saveSessionToken,
@@ -281,6 +283,17 @@ describe("verified integration session scope", () => {
     });
     await restoreSessionToken("");
     await saveSessionToken("fake-session-a");
+  });
+  it("preserves preferences on switch and rejects late writes after sign-out", async () => {
+    await writeFollowUpSnapshot(currentSessionGeneration(), "settings");
+    await clearSessionToken("server-switch");
+    await saveSessionToken("fake-session-b");
+    expect(await readFollowUpSnapshot()).toBe("settings");
+    const generation = currentSessionGeneration();
+    await clearSessionToken();
+    await writeFollowUpSnapshot(generation, "stale");
+    expect(await readFollowUpSnapshot()).toBeNull();
+    expect(disk.has("mycellios.follow-up-profile-v2")).toBe(false);
   });
   it("loads the scope only for the exact stored session", async () => {
     await saveVerifiedIntegrationsScope(currentSessionGeneration(), scope);

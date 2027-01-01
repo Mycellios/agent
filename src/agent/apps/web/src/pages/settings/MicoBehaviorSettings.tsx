@@ -9,10 +9,7 @@ import { desktopBridge } from "../../lib/desktop";
 import { announceResponseStyle } from "../../lib/response-style";
 import type { RpcClient } from "../../lib/rpc";
 import { useSpaceRpc } from "../../lib/space-rpc";
-import { MorningBriefSettings } from "./MorningBriefSettings";
 import { settingsMatch } from "./navigation";
-import { OpenLoopsSettings } from "./OpenLoopsSettings";
-import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
 
 export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirtyChange }: { onProactivity?: () => void; bots: Bot[]; onBusyChange: (value: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { t } = useLingui(), client = useSpaceRpc();
@@ -206,11 +203,8 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
             options={[{value:"automatic",label:t`Automatic`},{value:"ask",label:t`Ask first`},{value:"off",label:t`Off`}]}
             onValueChange={value=>{if(value==="automatic"||value==="ask"||value==="off")void save({kind:"defaults",patch:{skillLearning:value}});}} />} />
       </SettingsGroup>
-      <ProactiveLooksSettings bots={rows} />
-      <MorningBriefSettings bots={rows} />
-      {onProactivity && <SettingsGroup><SettingsRow label={t`Conversation follow-ups`} description={t`Choose your primary Mico, topics and alert hours.`}
+      {onProactivity && <SettingsGroup><SettingsRow layout="inline" label={t`Reviews and reminders`}
         control={<Button variant="ghost" size="sm" disabled={saving} onClick={onProactivity}>{t`Proactivity`} ›</Button>} /></SettingsGroup>}
-      <OpenLoopsSettings bots={rows} />
       <SettingsGroup title={t`Git commits`}><SettingsRow label={t`Mention Mycellios in commits`} description={t`When you authorize a commit, ask the Mico to add Mycellios as a co-author. You remain the author.`}
         control={<Switch aria-label={t`Mention Mycellios in commits`} checked={state.defaults.gitCoauthor} disabled={saving} onCheckedChange={gitCoauthor => void save({ kind: "defaults", patch: { gitCoauthor } })} />} /></SettingsGroup>
     </>}

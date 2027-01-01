@@ -1,4 +1,5 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
 import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
@@ -80,7 +81,7 @@ async function turn(
     routineId?: string | null;
     reply?: string;
     routine?: Record<string, unknown> | null;
-    jarvisOnly?: boolean;
+    jarvis?: "only" | "mixed";
     discoverTools?: () => Promise<never[]>;
   } = {},
 ) {
@@ -131,7 +132,11 @@ async function turn(
   const prisma = withEmptyModels({
     user: {
       findUniqueOrThrow: async () => ({ micoDefaults: {} }),
-      findUnique: vi.fn(async () => null),
+      findUnique: vi.fn(async () => ({
+        automaticModel: false,
+        micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, startHour: 0, endHour: 24 } },
+        timezone: "UTC",
+      })),
     },
     run: {
       findUnique: vi.fn(async () => run),
@@ -149,8 +154,10 @@ async function turn(
         id: run.botId,
         userId: run.userId,
         name: "Assistant",
-        ...(options.jarvisOnly ? {
-          micoPreferences: { proactive: { enabled: true, every: "daily", jarvisSources: ["jmail"] } },
+        ...(options.jarvis ? {
+          micoPreferences: { proactive: { enabled: true, every: "daily", jarvisSources: ["jmail"],
+            ...(options.jarvis === "mixed" ? { eventAccounts: [{ source: "outlook_mail", accountId: "a".repeat(128) }] } : {}),
+          } },
         } : {}),
         title: "Assistant",
         description: "Test assistant",
@@ -424,7 +431,7 @@ describe("routine runs in their own conversation", () => {
     async (source) => {
       const allowed = source !== "gmail";
       vi.mocked(reviewChanges).mockResolvedValueOnce({
-        source, hasJarvisMessages: allowed, prompt: "One desk remains. Can you confirm?",
+        source, hasJarvisMessages: allowed, stillAuthorized: async () => true, prompt: "One desk remains. Can you confirm?",
       });
       const discoverTools = vi.fn(async () => []);
       const { offered, send, finalizeRun } = await turn(MAIN, {
@@ -457,10 +464,22 @@ describe("routine runs in their own conversation", () => {
     },
   );
 
+  it("retains periodic connector discovery when a pinned account accompanies Jarvis", async () => {
+    const discoverTools = vi.fn(async () => []);
+    await turn(MAIN, {
+      trigger: "routine", discoverTools, jarvis: "mixed", reply: "NO_RESPONSE",
+      routine: {
+        ...routineRow, threadId: MAIN.id, notify: true,
+        createdByTokenId: null, createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    expect(discoverTools).toHaveBeenCalledOnce();
+  });
+
   it("does not discover other inboxes in a periodic Jarvis-only look", async () => {
     const discoverTools = vi.fn(async () => []);
     const { send } = await turn(MAIN, {
-      trigger: "routine", discoverTools, jarvisOnly: true, reply: "NO_RESPONSE",
+      trigger: "routine", discoverTools, jarvis: "only", reply: "NO_RESPONSE",
       routine: {
         ...routineRow, threadId: MAIN.id, notify: true,
         createdByTokenId: null, createdByTokenName: PROACTIVE_LOOK_SOURCE,

@@ -1,6 +1,55 @@
 import { expect, it } from "vitest";
+import { DEFAULT_FOLLOW_UP_SETTINGS, toggleFollowUp } from "./mico-settings.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, MicoOverrides, MicoSettingsUpdate, ProactiveLookUpdate, readMicoDefaults, readMicoOverrides } from "./mico-settings.js";
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
+
+it("remembers a paused selection and starts only the topic explicitly chosen while paused", () => {
+  const initial = { ...DEFAULT_FOLLOW_UP_SETTINGS, startHour: 7, endHour: 17 };
+  const paused = toggleFollowUp(initial, "enabled", false);
+  expect(toggleFollowUp(paused, "enabled", true)).toEqual(initial);
+  const ideas = toggleFollowUp(paused, "idea", true);
+  expect(ideas).toEqual({ ...initial, commitment: false, waiting: false, goal: false, idea: true });
+  const stopped = toggleFollowUp(ideas, "idea", false);
+  expect(stopped).toEqual({ ...ideas, enabled: false });
+  expect(toggleFollowUp(stopped, "enabled", true)).toEqual(ideas);
+  expect(toggleFollowUp({ ...stopped, idea: false }, "enabled", true)).toEqual(initial);
+});
+
+it("keeps single-source consent separate from general schedules and filters", () => {
+  const request = { botId: "mico", watch: { source: "outlook_calendar", enabled: true } };
+  expect(ProactiveLookUpdate.safeParse(request).success).toBe(true);
+  for (const change of [
+    { enabled: true },
+    { every: "daily" },
+    { eventSources: ["gmail"] },
+    { focus: "x" },
+    { watch: { enabled: true, source: "other" } },
+    { eventsOnly: false },
+  ])
+    expect(ProactiveLookUpdate.safeParse({ ...request, ...change }).success).toBe(false);
+});
+
+it("allows all four personal event sources and rejects repeated or unknown sources", () => {
+  const valid = (eventSources: string[]) =>
+    ProactiveLookUpdate.safeParse({ botId: "mico", eventSources }).success;
+  expect(valid(["outlook_mail", "outlook_calendar"])).toBe(true);
+  expect(valid(["gmail", "outlook_calendar"])).toBe(true);
+  expect(valid(["gmail", "calendar", "outlook_mail", "outlook_calendar"])).toBe(true);
+  expect(valid(["shared_mail"])).toBe(false);
+  expect(valid(["outlook_mail", "outlook_mail"])).toBe(false);
+});
+
+it("limits first-time setup to the daily look without sources or other edits", () => {
+  const input = { botId: "b", enabled: true, every: "daily", onlyIfNew: true };
+  expect(ProactiveLookUpdate.safeParse(input).success).toBe(true);
+  for (const patch of [
+    { enabled: false },
+    { every: "hourly" },
+    { eventSources: ["gmail"] },
+    { focus: "email" },
+  ])
+    expect(ProactiveLookUpdate.safeParse({ ...input, ...patch }).success).toBe(false);
+});
 
 it("defaults to denied automation, automatic backups, and preserves explicit overrides", () => {
   expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, autoContinue: true, automaticBackup: true, paidBackup: false, gitCoauthor: true });

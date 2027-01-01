@@ -22,22 +22,24 @@ const REFUSALS = {
 export function proactiveRoutes(ctx: RouterContext) {
   const { deps, repos, authed } = ctx;
   const scopeOf = (actor: { spaceId: string; userId: string }, botId: string) => ({ spaceId: actor.spaceId, userId: actor.userId, botId });
-  const status = async (actor: { spaceId: string; userId: string }, botId: string) => {
-    const state = await proactiveLookStatus(deps.prisma, scopeOf(actor, botId), process.env, new Date(), deps.mcp);
+  const mcp = deps.mcp?.callServerTool ? { callServerTool: deps.mcp.callServerTool.bind(deps.mcp) } : undefined;
+  const status = async (actor: { spaceId: string; userId: string }, botId: string, includeAccounts = false) => {
+    const state = await proactiveLookStatus(deps.prisma, scopeOf(actor, botId), process.env, undefined, includeAccounts ? { mcp } : undefined, deps.mcp);
     if (!state) throw new ORPCError("NOT_FOUND", { message: REFUSALS.not_found[1] });
     return state;
   };
   return {
     proactive: {
-      status: authed.proactive.status.handler(({ context, input }) => status(context.actor, input.botId)),
+      status: authed.proactive.status.handler(({ context, input }) => status(context.actor, input.botId, input.includeAccounts)),
       update: authed.proactive.update.handler(async ({ context, input }) => {
-        const { botId, ...patch } = input;
-        const result = await updateProactiveLook(deps, scopeOf(context.actor, botId), patch);
+        const { botId, includeAccounts, ...patch } = input;
+        const scope = scopeOf(context.actor, botId);
+        const result = patch.watch?.accountId ? await updateProactiveLook(deps, scope, patch, process.env, undefined, { mcp }) : await updateProactiveLook(deps, scope, patch);
         if (!result.ok) {
           const [code, message] = REFUSALS[result.code];
           throw new ORPCError(code, { message });
         }
-        return status(context.actor, botId);
+        return status(context.actor, botId, includeAccounts || !!patch.watch);
       }),
       runNow: authed.proactive.runNow.handler(async ({ context, input }) => {
         if (!proactiveLooksEnabled()) throw new ORPCError("BAD_REQUEST", { message: REFUSALS.off[1] });
