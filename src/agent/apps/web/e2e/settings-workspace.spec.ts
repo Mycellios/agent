@@ -63,11 +63,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       "local-fixture-password12",
       "Settings qualification",
     );
-    await page.getByRole("heading", { name: "Choose your language", exact: true }).waitFor();
-    await page
-      .getByTestId("language-entry")
-      .getByRole("button", { name: "Continue", exact: true })
-      .click();
+    await expect(page.locator('[data-qa="onboarding"]')).toBeVisible({ timeout: 90_000 });
     await rpc(page, "models/connect", {
       provider: "openai-compatible",
       scope: "account",
@@ -86,17 +82,29 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await expect(page.getByRole("combobox", { name: /^Message/ })).toBeVisible();
     const composer = page.getByRole("combobox", { name: /^Message/ });
     await composer.fill("Preserve settings draft.");
-    await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
+    await page
+      .getByTestId("workspace-rail")
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
     const settings = page.getByTestId("user-settings");
     const nav = page.getByTestId("settings-nav");
     const desktopViewport = page.viewportSize()!;
-    for (const viewport of [desktopViewport, { width: 1920, height: 1080 }, { width: 390, height: 700 }]) {
+    for (const viewport of [
+      desktopViewport,
+      { width: 1920, height: 1080 },
+      { width: 390, height: 700 },
+    ]) {
       await page.setViewportSize(viewport);
       const width = viewport.width < 768 ? viewport.width : Math.min(1440, viewport.width - 32);
       const height = viewport.width < 768 ? viewport.height : Math.min(1000, viewport.height - 32);
-      await expect.poll(() => settings.boundingBox()).toEqual({
-        x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height,
-      });
+      await expect
+        .poll(() => settings.boundingBox())
+        .toEqual({
+          x: (viewport.width - width) / 2,
+          y: (viewport.height - height) / 2,
+          width,
+          height,
+        });
       await expect(settings.getByRole("button", { name: "Close user settings" })).toBeInViewport();
     }
     await page.setViewportSize(desktopViewport);
@@ -138,9 +146,14 @@ test("unified settings persist real local changes, guard drafts and keep every s
       0,
     );
     const providers = settings.getByTestId("model-providers");
-    await providers.locator('[data-testid^="model-provider-"] button').filter({ hasText: "Connected" }).click();
+    await providers
+      .locator('[data-testid^="model-provider-"] button')
+      .filter({ hasText: "Connected" })
+      .click();
     const connection = page.getByTestId("model-connection");
-    await expect(connection.getByRole("heading", { name: "Advanced settings", exact: true })).toBeVisible();
+    await expect(
+      connection.getByRole("heading", { name: "Advanced settings", exact: true }),
+    ).toBeVisible();
     await connection.getByLabel("Maximum output tokens", { exact: true }).fill("4096");
     await page.getByTestId("settings-nav-general").click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
@@ -193,7 +206,10 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await settings
       .getByRole("textbox", { name: "Name", exact: true })
       .fill("Settings saved locally");
-    await settings.getByTestId("account-card").getByRole("button", { name: "Save", exact: true }).click();
+    await settings
+      .getByTestId("account-card")
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
     await expect(settings.getByRole("heading", { name: "Settings saved locally" })).toBeVisible();
     await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("ui-appearance-dark").click();
@@ -255,7 +271,9 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await page.getByRole("button", { name: "How to install", exact: true }).click();
     const guide = page.getByRole("dialog").last();
     await expect(
-      guide.getByText("First give this server an HTTPS address your phone can reach.", { exact: false }),
+      guide.getByText("First give this server an HTTPS address your phone can reach.", {
+        exact: false,
+      }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByTestId("settings-nav-updates").click();
@@ -263,7 +281,10 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await expect(page.getByTestId("release-notes-dialog")).toBeVisible();
     await page.getByRole("button", { name: "Got it", exact: true }).click();
     await expect(composer).toHaveValue("Preserve settings draft.");
-    await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
+    await page
+      .getByTestId("workspace-rail")
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
     await page.getByTestId("settings-nav-agents").click();
     await settings
       .locator('[data-slot="settings-section"]')
@@ -311,7 +332,9 @@ test("unified settings persist real local changes, guard drafts and keep every s
       animations: "disabled",
     });
     // Phones show one section at a time; the section list holds the search.
-    const back = settings.getByTestId("settings-header").getByRole("button", { name: "Atrás", exact: true });
+    const back = settings
+      .getByTestId("settings-header")
+      .getByRole("button", { name: "Atrás", exact: true });
     await back.click();
     await page.getByTestId("settings-search").fill("modelo");
     await page.getByTestId("settings-search").press("Enter");
@@ -351,10 +374,13 @@ test("unified settings persist real local changes, guard drafts and keep every s
 });
 
 test("Appearance previews and persists device colors and fonts", async ({ page }, info) => {
-  await signup(page, `appearance-${Date.now()}@example.test`, "local-fixture-password12", "Appearance");
-  const continueLanguage = page.getByTestId("language-entry").getByRole("button", { name: "Continue", exact: true });
-  await expect(continueLanguage).toBeVisible({ timeout: 90_000 });
-  await continueLanguage.click();
+  await signup(
+    page,
+    `appearance-${Date.now()}@example.test`,
+    "local-fixture-password12",
+    "Appearance",
+  );
+  await expect(page.locator('[data-qa="onboarding"]')).toBeVisible({ timeout: 90_000 });
   const models = createServer((_request, response) => {
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({ data: [{ id: "settings-fixture", object: "model" }] }));
@@ -391,21 +417,29 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
     // Vite can reload after discovering an optional settings dependency.
     await expect(async () => {
       if ((await trigger.innerText({ timeout: 5_000 })).trim() === option) return;
-      if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
       await item.click({ timeout: 5_000 });
     }).toPass({ timeout: 60_000 });
   };
   await settings.getByTestId("ui-appearance-light").click();
-  const originalBackground = await preview.evaluate(node => getComputedStyle(node).backgroundColor);
+  const originalBackground = await preview.evaluate(
+    (node) => getComputedStyle(node).backgroundColor,
+  );
   await choose("Chat background", "Blue");
   await expect(preview).not.toHaveCSS("background-color", originalBackground);
   await choose("Chat color", "Rose");
-  await expect(preview.locator(".rk-appearance-preview-bubble")).toHaveCSS("background-color", "rgb(211, 147, 155)");
+  await expect(preview.locator(".rk-appearance-preview-bubble")).toHaveCSS(
+    "background-color",
+    "rgb(211, 147, 155)",
+  );
   await choose("Interface font", "Georgia");
   await expect(preview).toHaveCSS("font-family", /Georgia/);
   await choose("Code font", "Courier New");
   await expect(preview.locator("code")).toHaveCSS("font-family", /Courier New/);
-  await settings.getByRole("group", { name: "Logo color" }).getByRole("button", { name: "Green" }).click();
+  await settings
+    .getByRole("group", { name: "Logo color" })
+    .getByRole("button", { name: "Green" })
+    .click();
   await expect(preview.locator(".rk-personal-logo")).toHaveCSS("background-image", /^url\(/);
 
   await settings.getByTestId("ui-appearance-dark").click();
@@ -424,14 +458,14 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   const codeFont = reopened.getByRole("combobox", { name: "Fuente del código" });
   await expect(codeFont).toHaveText("Predeterminado del sistema");
   const selectedFont = codeFont.locator('[data-slot="select-value"]');
-  expect(await selectedFont.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await selectedFont.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await preview.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("appearance-desktop.png") });
 
   await page.setViewportSize({ width: 390, height: 750 });
   await expect(preview).toBeVisible();
-  expect(await selectedFont.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await selectedFont.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await preview.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("appearance-mobile.png") });
-  expect(await reopened.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await reopened.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
