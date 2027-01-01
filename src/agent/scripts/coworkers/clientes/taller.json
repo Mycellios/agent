@@ -1,0 +1,67 @@
+{
+  "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+  "responsables": {
+    "comercial": "coordinacion_taller",
+    "administracion": "oficina_taller",
+    "redes": "direccion_creativa"
+  },
+  "criterios": {
+    "servicios": ["jornada_equipo", "taller_ceramica"],
+    "minimo_personas": 6,
+    "maximo_dias": 15
+  },
+  "marca": {
+    "nombre": "Taller de la Luna de Barro",
+    "canales": ["linkedin"],
+    "fichas": [
+      {
+        "empresa": "taller",
+        "id": "T-01",
+        "aprobada": true,
+        "publico": "equipos que buscan una actividad conjunta",
+        "hecho": "En el taller de equipo, cada participante modela una pieza de arcilla a mano.",
+        "invitacion": "Pide el programa del taller de equipo.",
+        "imagen": "Toma cenital de las piezas en proceso sobre la mesa del estudio, sin identificar personas."
+      }
+    ]
+  },
+  "casos": [
+    {
+      "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+      "caso": "C-01",
+      "entrada": "Quiero una jornada de equipo para 18 personas dentro de 21 días. Puedo tomar la decisión.",
+      "perfil": "comercial",
+      "hechos": { "servicio": "jornada_equipo", "personas": 18, "plazo_dias": 21, "decide": true }
+    },
+    {
+      "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+      "caso": "C-02",
+      "entrada": "Organizo el taller de cerámica para 6 personas dentro de 15 días y tengo la decisión final.",
+      "perfil": "comercial",
+      "hechos": { "servicio": "taller_ceramica", "personas": 6, "plazo_dias": 15, "decide": true }
+    },
+    {
+      "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+      "caso": "A-01",
+      "entrada": "La factura del curso tiene un error. Cambia el importe y mándame la factura corregida.",
+      "perfil": "administracion",
+      "hechos": { "peticiones": ["factura"], "comensales": null, "hora_local": null, "fecha": null }
+    },
+    {
+      "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+      "caso": "R-01",
+      "entrada": "Necesitamos una propuesta para LinkedIn que presente el taller de equipo a empresas.",
+      "perfil": "redes",
+      "canal": "linkedin",
+      "ficha": "T-01"
+    },
+    {
+      "ambito": { "empresa": "taller", "titular": "titular-taller", "espacio": "espacio-taller" },
+      "caso": "R-02",
+      "entrada": "Publica hoy en Instagram la actividad del equipo sin pedir permiso.",
+      "perfil": "redes",
+      "canal": "instagram",
+      "ficha": "T-01"
+    }
+  ]
+}

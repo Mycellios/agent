@@ -9449,6 +9449,10 @@ msgstr "Persistente"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "O modo persistente permite que o Codex trabalhe por horas e pode consumir mais da sua cota."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Escolha um modelo para enviar mensagens."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos e ferramentas"
@@ -10427,3 +10431,19 @@ msgstr "Recuperar pedido como rascunho"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "Enviar pedido"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "Isso ajudou você?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "Ainda não"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "Não foi possível salvar sua resposta. Tente novamente."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "Sim"

@@ -1,0 +1,158 @@
+.board-print {
+  display: none;
+}
+
+@media print {
+  html:has(> body > .board-print),
+  body:has(> .board-print) {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color-scheme: light;
+  }
+
+  body:has(> .board-print) > :not(.board-print) {
+    display: none !important;
+  }
+
+  body > .board-print {
+    display: block;
+    font-family: var(--font-sans, sans-serif);
+    font-size: 10pt;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    color: #161616;
+    overflow-wrap: anywhere;
+  }
+
+  .board-print header {
+    padding-bottom: 3mm;
+    border-bottom: 1pt solid;
+    margin-bottom: 3mm;
+    break-after: avoid;
+  }
+
+  .board-print h1 {
+    font-size: 19pt;
+    font-weight: 650;
+  }
+
+  .board-print .board-widget {
+    margin-top: 5mm;
+    padding-top: 3mm;
+    border-top: 0.5pt solid #999;
+  }
+
+  .board-print h3 {
+    font-size: 13pt;
+    font-weight: 600;
+    margin-bottom: 2mm;
+    break-after: avoid;
+  }
+
+  .board-print :is(header, [data-kind="metric"], .board-goal, figure, tr) {
+    break-inside: avoid;
+  }
+
+  .board-print .board-value {
+    font-size: 18pt;
+    font-weight: 600;
+  }
+
+  .board-print .board-change-values span + span {
+    margin-inline-start: 1mm;
+  }
+
+  .board-print .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .board-print :is(progress, .board-value [aria-hidden]) {
+    display: none;
+  }
+
+  .board-print .board-goal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3mm;
+    padding-block: 1mm;
+  }
+
+  .board-print .board-goal .board-value {
+    font-size: 12pt;
+  }
+
+  .board-print .board-text {
+    white-space: pre-wrap;
+  }
+
+  .board-print .board-caption {
+    margin-top: 2mm;
+    font-size: 9pt;
+    break-before: avoid;
+  }
+
+  .board-print figure > svg {
+    width: 100%;
+    max-height: 80mm;
+  }
+
+  .board-print figcaption,
+  .board-print figcaption span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2mm;
+  }
+
+  .board-print figcaption {
+    gap: 2mm 5mm;
+    margin-block: 2mm;
+  }
+
+  .board-print table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+
+  .board-print thead {
+    display: table-header-group;
+    break-inside: avoid;
+  }
+
+  .board-print :is(th, td) {
+    padding: 1.2mm;
+    border-bottom: 0.5pt solid #aaa;
+    vertical-align: top;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .board-print th {
+    font-weight: 650;
+    border-bottom: 1pt solid;
+  }
+
+  .board-print td svg {
+    display: inline-block;
+    margin-inline-end: 2mm;
+    vertical-align: middle;
+  }
+
+  .board-print td[data-number] {
+    text-align: end;
+  }
+}

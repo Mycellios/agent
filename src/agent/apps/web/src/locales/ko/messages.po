@@ -9449,6 +9449,10 @@ msgstr "지속"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "지속 모드에서는 Codex가 몇 시간 동안 작업할 수 있으며 더 많은 할당량을 사용할 수 있습니다."
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "메시지를 보내려면 모델을 선택하세요."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 및 도구"
@@ -10427,3 +10431,19 @@ msgstr "요청을 초안으로 복원"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "요청 보내기"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "도움이 되었나요?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "아직이요"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "답변을 저장할 수 없습니다. 다시 시도해 주세요."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "예"

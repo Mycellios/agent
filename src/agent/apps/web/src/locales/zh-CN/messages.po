@@ -9647,6 +9647,10 @@ msgstr "持续"
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "持续模式让 Codex 可以连续工作数小时，可能会消耗更多配额。"
 
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "请选择模型以发送消息。"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos 和工具"
@@ -10625,3 +10629,19 @@ msgstr "将请求恢复为草稿"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "发送请求"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "这对你有帮助吗？"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "还没有"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "无法保存你的回答。请重试。"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "是"

@@ -248,10 +248,31 @@
   Keep the chat tool schema compact for 32k contexts. Return examples on the
   help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
-  The Dashboard uses the existing private chat and composer. Resolve card actions
+  Complete dashboards use one Markdown report with a validated board of shared
+  datasets and widgets. Filters affect only the viewer. Static shares show the
+  saved version without viewer filters, respecting the authored column order and
+  row limits. Do not infer sums from identifiers, years, percentages or totals.
+  For previous-period comparisons with a groupBy field, aggregate filtered rows
+  per period in first-seen order. Without groupBy, compare adjacent rows.
+  Use the same signed bar ranges for interactive charts and frozen reports.
+  Theme presets are scoped to one board and its expanded charts. Keep values
+  numeric for calculations and CSV. Use boardNumberOptions for display, with
+  fractional rates for percent and an explicit currency code for money.
+  Explain in the share dialog that viewer filters do not restrict a link.
+  Check dashboard-board.test.ts and the --board-only mode of scripts/verify-dashboard-ui.mjs
+  for comparisons, targets, filtered series, keyboard navigation, CSV and older reports.
+  The Dashboard uses the existing private chat, model picker and composer.
+  Check the selected Mico's own model and engine before requiring the account
+  model. When a model is missing, keep the draft editable, defer uploads and
+  conversation creation and wait for an explicit send after setup. Settings freezes the
+  covered page, so detect the visit with useCoverCount, never a boolean. Resolve card actions
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
+  Follow a new board only for a confirmed send in this same Space, Mico,
+  conversation, tab and run. A background update must not take over the view.
+  Print only the requested board with the current filters and table order, across
+  all its pages. Exclude the private chat, feedback drafts and surrounding shell.
   Bind Dashboard chat to the Space resolved by the shell. The personal Space
   does not require an explicit selection. Keep that case in the dashboard fixture.
   Only the owner shares a fixed report version through the artifact controls. Live
@@ -269,11 +290,15 @@
   to update the selected report family. Recheck ownership, Space, Mico, routine
   provenance and the current link at write time. Linking or unlinking must never
   run, resume or reschedule a routine, or move the public version of a report.
-  Keep the decorative dot fields bounded, pause them offscreen and honor reduced
-  motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
+  Keep the welcome scene and chart dot fields bounded, pause them offscreen
+  and honor reduced motion. The scene (DashboardSpores.ts) also stops on request
+  and after a rest without input, draws fewer spores on weak graphics and keeps a
+  still drawing without WebGL2. Empty-panel suggestions preview on hover or keyboard
+  focus and only prefill a draft on activation. Keep sample data in QA.
   Keep the selected interval when expanding charts. Compute the change, mean
   and maximum from non-null observations in the inclusive range of the primary
-  series. Show no statistics for fewer than two values.
+  series. Expanded multi-series board charts compute that same interval for
+  each series. Show no statistics for fewer than two values.
   Check both dashboard.test.ts suites, dashboard-layout.test.ts,
   dashboard-interval.test.ts, artifact-shares
   and node scripts/verify-dashboard-ui.mjs. Run npx tsx scripts/verify-dashboard-db.ts
@@ -3771,6 +3796,8 @@
   every step, without a motion control. The node glances opposite to the other two.
   Any focused input suspends the glances; password and code focus also close the
   eyes and suspend the blink. Reduced motion stops everything.
+  "Create account" and "Sign in" share this page. `lib/signup-intent.ts` remembers the
+  choice in the tab's sessionStorage for ten minutes and changes only wording and offered methods.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
@@ -4101,6 +4128,9 @@
   alone never opts an existing account into free providers. A lone first
   Mico may be an import. Offer manual setup in chat and never gate re-entry
   on a model. Without a signup survey, keep preferences and import in chat.
+  "Did this help you?" (`task-feedback.ts`, `TaskFeedbackPrompt.tsx`) asks accounts under 30 days old in
+  billing deployments, only after a person's own turn finishes while they watch: until a yes, at most
+  once a day and three times, never in a Space someone else owns. Store the answer and ids, never text.
   Scope models.connectFreeMycellios retries to the account, Space and lead.
   Check exact-zero external mycellios/managed/free on the server before key
   creation and with the owned key. Never substitute a paid route or another provider.
@@ -5141,6 +5171,15 @@ Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
 peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
+
+Only trusted Linux custody calls scripts/qa_pre_identity.py supervise with a
+reviewed centinela-pre-process bundle, the retained receiver decision, one 0400
+key file owned by each signer account, private persistent ledgers and a bounded
+live reader. Credentials of a single root unit are not readable by the signers.
+Use qa-agent-host-pre, qa-agent-issuer-pre and qa-mico-signer-pre separately.
+The possession key represents the enrolled PRE Mico only. Stop the whole cgroup
+of the unit. Run qa_pre_identity_test.py locally, CI does not. It covers the
+signed statement, sender and expiry. Check supervision in a disposable container.
 
 Mycellios confirms the Centinela owner itself through centinela-owner-origin.ts.
 It is the only Centinela PRE route in the public API and stays unmounted without a

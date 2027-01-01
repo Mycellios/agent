@@ -162,6 +162,7 @@ function me(): Me {
     timezone: null,
     billingEnabled: false,
     needsSignupSurvey: false,
+    asksTaskFeedback: false,
   };
 }
 

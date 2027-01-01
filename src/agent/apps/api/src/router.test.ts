@@ -469,6 +469,8 @@ describe("billing", () => {
           name: "Test User",
           avatarStyle: "robot",
           signupSurvey,
+          createdAt: new Date(),
+          taskFeedback: [],
         }),
       },
       signupSurvey: { upsert: upsertSignupSurvey },

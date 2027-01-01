@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { ATTACHMENT_MAX_BYTES, type ThreadSnapshot } from "@mycellios/contracts";
-import { resolveComposerSendPlan } from "@mycellios/core";
+import { isModelRequiredSendError, resolveComposerSendPlan } from "@mycellios/core";
 import { toast } from "@mycellios/ui-web";
 import { useEffect, useRef, useState } from "react";
 import { useChatAttachments } from "../lib/chat-attachments";
@@ -10,12 +10,13 @@ import type { RpcClient } from "../lib/rpc";
 import { forgetNewConversationRequest, newConversationRequest } from "../lib/thread-tabs";
 import { uploadChatFiles } from "../lib/upload-chat-files";
 import { errorText } from "../lib/user-error";
-import type { DashboardChatTarget } from "./DashboardChat";
+import type { DashboardChatTarget, DashboardModelState } from "./DashboardChat";
 import { Composer } from "./shell/composer";
 
 export function DashboardComposer({
   client,
   name,
+  model,
   target,
   conversationScope,
   draftKey,
@@ -25,10 +26,12 @@ export function DashboardComposer({
   enterToSend = true,
   bind,
   onCreated,
+  onSent,
   onSettings,
 }: {
   client: RpcClient;
   name: string;
+  model: DashboardModelState;
   target: DashboardChatTarget;
   conversationScope: string;
   draftKey: string;
@@ -38,6 +41,7 @@ export function DashboardComposer({
   enterToSend?: boolean;
   bind: (thread: string) => RpcClient;
   onCreated: (thread: string) => void;
+  onSent: (runId: string, threadId: string) => void;
   onSettings?: () => void;
 }) {
   const { t } = useLingui();
@@ -71,6 +75,7 @@ export function DashboardComposer({
         snapshot ? { botId, taskThreadId: task, mode: snapshot.approvalMode ?? null } : undefined
       }
       sending={sending || stopping}
+      sendBlocked={model.blocked}
       sendError={error}
       onDismissError={() => {
         setError(null);
@@ -107,9 +112,10 @@ export function DashboardComposer({
         }
       }}
       onSend={async (text, mentions, clientNonce, delivery) => {
-        if (!fresh && !snapshot) return false;
+        if (model.blocked || (!fresh && !snapshot)) return false;
         const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: !!files.length });
         if (!plan.shouldSend || !draftAttachments.beginSend(attachmentKey)) return false;
+        model.onRetry();
         setError(null);
         try {
           const artifactIds = await uploadChatFiles(
@@ -126,8 +132,10 @@ export function DashboardComposer({
             mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
             artifactIds: artifactIds.length ? artifactIds : undefined,
           };
-          if (!fresh) await client.threads.send({ botId, ...message });
-          else {
+          if (!fresh) {
+            const sent = await client.threads.send({ botId, ...message });
+            if (mounted.current && snapshot) onSent(sent.runId, snapshot.threadId);
+          } else {
             // The full chat may retry an opening whose first response was lost here.
             const result = await sendFirstMessage({
               botId,
@@ -153,12 +161,19 @@ export function DashboardComposer({
                 files,
               );
             }
-            if (mounted.current) onCreated(result.threadId);
+            if (mounted.current) {
+              if (result.status === "sent") onSent(result.runId, result.threadId);
+              onCreated(result.threadId);
+            }
             if (result.status === "unconfirmed") return true;
           }
           draftAttachments.discard(attachmentKey, files);
           return true;
         } catch (cause) {
+          if (isModelRequiredSendError(cause)) {
+            if (mounted.current) model.onRefusal();
+            return false;
+          }
           setError(errorText(cause, t`Could not send the message. Try again.`));
           return false;
         } finally {
