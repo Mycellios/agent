@@ -1,5 +1,5 @@
 import { MenuView } from "@expo/ui/community/menu";
-import { proactiveConnectionChoices, globalPlanHistory, globalFollowUps, nextFollowUpChange, rateAtOrigin, type GlobalOffer, type FollowUpOrigin, toggleFollowUp } from "@mycellios/contracts";
+import { SPACE_ID_HEADER, proactiveConnectionChoices, globalPlanHistory, globalFollowUps, nextFollowUpChange, rateAtOrigin, type GlobalOffer, type FollowUpOrigin, toggleFollowUp } from "@mycellios/contracts";
 import type {
   SpaceNavigation,
   AssistanceView,
@@ -180,7 +180,7 @@ export default function Proactivity() {
       const nav = await rpc<SpaceNavigation>("spaces/list", {}, { requestContext: session, skipSpaceAuthRecovery: true });
       if (!nav.spaces.some(space => space.id === nav.current.id)) return;
       const rows = await Promise.allSettled(nav.spaces.filter(space => space.id !== nav.current.id).map(async space => {
-        const requestContext = { ...session, headers: { ...session.headers, "x-rakazo-space-id": space.id } };
+        const requestContext = { ...session, headers: { ...session.headers, [SPACE_ID_HEADER]: space.id } };
         const options = { requestContext, skipSpaceAuthRecovery: true };
         return {
           server: "", spaceId: space.id, name: space.name,

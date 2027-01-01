@@ -4,8 +4,11 @@
  * running old code. A server can also refuse builds older than a minimum it is configured with.
  */
 
+// Stable request names shared by installed clients and older servers.
+const REQUEST_HEADER_PREFIX = "x-rakazo-";
+export const SPACE_ID_HEADER = `${REQUEST_HEADER_PREFIX}space-id`;
 /** Request header: `web/20261022093015`. */
-export const CLIENT_BUILD_HEADER = "x-rakazo-client-build";
+export const CLIENT_BUILD_HEADER = `${REQUEST_HEADER_PREFIX}client-build`;
 /** Response header: the web build deployed beside the API. */
 export const SERVER_BUILD_HEADER = "x-rakazo-build";
 /** Error code sent with HTTP 426 when the server no longer supports the client's build. */
