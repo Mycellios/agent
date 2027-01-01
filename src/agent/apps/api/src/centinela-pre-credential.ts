@@ -20,7 +20,7 @@ export async function credential(
       st.uid === 0 &&
       st.gid === 0 &&
       (st.mode & 0o7777) === 0o440 &&
-      !process.getgroups().includes(0);
+      process.getgroups?.().includes(0) === false;
     const privateFile = st.uid === process.geteuid?.() && (st.mode & 0o7777) === 0o400;
     if (!st.isFile() || (!privateFile && !systemd) || st.size < 1 || st.size > 32768)
       throw Error("PRE credential unavailable");
