@@ -508,7 +508,7 @@ export class BoatSandboxProvider implements SandboxProvider {
         timeoutMs,
         context.signal,
       );
-      envFileRemoved = !result.timedOut;
+      envFileRemoved = !envFile || (!result.timedOut && result.exitCode === 0);
       if (context.signal.aborted) {
         yield { type: "stderr", data: "command aborted\n" };
         yield { type: "exit", code: 130 };
@@ -945,7 +945,10 @@ export class BoatSandboxProvider implements SandboxProvider {
           sandboxId: id,
           fileWriteRequest: {
             path: envFile,
-            content: Buffer.from(environment).toString("base64"),
+            // Bash opens the script once. Remove it before any exports can change PATH.
+            content: Buffer.from(
+              `rm -f -- ${shellQuote(envFile)} || exit 1\n${environment}`,
+            ).toString("base64"),
             encoding: "base64",
           },
         },
@@ -1511,14 +1514,9 @@ function commandEnvDirectoryCommand(): string {
   return `mkdir -p -m 700 ${directory} && chmod 700 ${directory}`;
 }
 
-/**
- * Opens the env file, deletes it, then loads it from the open descriptor, so it is gone before
- * the requested env (which may change PATH) applies and before `argv` runs. No shell variables:
- * the requested env may set any name.
- */
+// Boat may lack /dev/fd. The script unlinks itself before applying the environment.
 function sourceEnvironmentCommand(envFile: string, argv: string): string {
-  const file = shellQuote(envFile);
-  return `exec 3< ${file} || exit 1; rm -f -- ${file}; . /dev/fd/3 || exit 1; exec 3<&-; ${argv}`;
+  return `. ${shellQuote(envFile)} || exit 1; ${argv}`;
 }
 
 function listBoatFilesCommand(directory: string): string {
