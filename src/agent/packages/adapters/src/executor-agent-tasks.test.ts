@@ -73,6 +73,7 @@ async function turn(
     spaceId: "space-1",
     userId: "user-1",
     status: "queued",
+    routineId: options.trigger === "routine" ? "routine-1" : null,
     trigger: options.trigger ?? "user",
     sourceMessageId: "source-1",
     clientNonce: null,
@@ -187,7 +188,15 @@ async function turn(
     botSkillPin: { findMany: vi.fn(async () => []) },
     scratchpadItem: { findMany: vi.fn(async () => []) },
     externalEffect: { findMany: vi.fn(async () => []) },
-    routine: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => [{ id: "routine-1", name: "Nightly report" }]) },
+    routine: {
+      count: vi.fn(async () => 0),
+      findUnique: vi.fn(async () => ({
+        spaceId: run.spaceId, userId: run.userId, botId: run.botId,
+        createdByTokenName: null, createdByTokenId: null,
+      })),
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => [{ id: "routine-1", name: "Nightly report" }]),
+    },
     computerExecutionLease: {
       updateManyAndReturn: vi.fn(async () => [{ fence: 1 }]),
       updateMany: vi.fn(async () => ({ count: 1 })),

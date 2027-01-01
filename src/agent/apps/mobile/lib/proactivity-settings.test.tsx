@@ -2,7 +2,7 @@
 import { act, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
+import { SPACE_ID_HEADER, DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
 import Proactivity from "../app/(settings)/proactivity";
 
 const { rpc, copy, push } = vi.hoisted(() => ({
@@ -193,12 +193,12 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     });
     vi.mocked(captureApiRequestContext).mockResolvedValue({
       apiBase: "https://active.example.org", sessionGeneration: 2,
-      headers: { "x-rakazo-space-id": "mine" },
+      headers: { [SPACE_ID_HEADER]: "mine" },
     });
     rpc.mockImplementation(async (method, _, options) => {
       if (method === "spaces/list")
         return { current: { id: "mine" }, spaces: [{ id: "mine" }, { id: "other", name: "Office" }] };
-      if (options?.requestContext.headers["x-rakazo-space-id"] === "other")
+      if (options?.requestContext.headers[SPACE_ID_HEADER] === "other")
         return {
           ...state,
           revision: 7,
@@ -217,13 +217,13 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     expect(rpc).toHaveBeenCalledWith("preferences/updateAssistance",
       { revision: 7, change: { kind: "restore", id: "plan", version: "v5" } },
       { requestContext: { apiBase: "https://active.example.org", sessionGeneration: 2,
-        headers: { "x-rakazo-space-id": "other" } }, skipSpaceAuthRecovery: true });
+        headers: { [SPACE_ID_HEADER]: "other" } }, skipSpaceAuthRecovery: true });
     await click("Office · Mico · Brief");
     await click("Dismiss");
     expect(rpc).toHaveBeenCalledWith("preferences/updateAssistance",
       { revision: 7, change: { kind: "rate", id: "offer", action: "dismiss" } },
       { requestContext: { apiBase: "https://active.example.org", sessionGeneration: 2,
-        headers: { "x-rakazo-space-id": "other" } }, skipSpaceAuthRecovery: true });
+        headers: { [SPACE_ID_HEADER]: "other" } }, skipSpaceAuthRecovery: true });
   } finally {
     await act(async () => root.unmount());
   }

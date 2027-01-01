@@ -72,6 +72,7 @@ async function runTurn(
     spaceId: "space-1",
     userId: "user-1",
     status: "queued",
+    routineId: options.trigger === "routine" ? "routine-1" : null,
     trigger: options.trigger ?? (silent ? "bot_message" : "user"),
     sourceMessageId: options.trigger === "project_prepare" ? null : "source-1",
     leaseFence: 0,
@@ -110,6 +111,13 @@ async function runTurn(
   const savedEvents: AppendEventInput[] = [];
   let failMessage = options.failMessageOnce;
   const prisma = {
+    routine: {
+      count: vi.fn(async () => 0),
+      findUnique: vi.fn(async () => ({
+        spaceId: run.spaceId, userId: run.userId, botId: run.botId,
+        createdByTokenName: null, createdByTokenId: null,
+      })),
+    },
     user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),

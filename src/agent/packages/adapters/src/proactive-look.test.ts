@@ -499,6 +499,33 @@ describe("evaluateScheduledLook", () => {
     expect(m.prisma.run.findMany).not.toHaveBeenCalled();
   });
 
+  it("uses the exact Mico's operator limit for status, timers and events", async () => {
+    const prefs = { proactive: proactive() };
+    const env = { MYCELLIOS_PROACTIVE_LOOKS_PER_DAY: "6", MYCELLIOS_PROACTIVE_LOOKS_PER_DAY_BY_BOT: '{"b1":96}' };
+    const fixture = (count: number) => mico({
+      prefs, routines: [lookRow()], messages: [userSaid(HOUR)],
+      runs: Array.from({ length: count }, (_, i) => timer((i + 1) * 1000)),
+    });
+    const almost = fixture(95);
+    expect(await proactiveLookStatus(almost.prisma as never, scope, env, NOW)).toMatchObject({ dailyLimit: 96, looksToday: 95 });
+    const full = fixture(96);
+    for (const trigger of ["timer", "event"] as const) {
+      expect(await evaluateScheduledLook(almost.prisma as never, routine, prefs, env, NOW, trigger)).toEqual({ run: true });
+      expect(await evaluateScheduledLook(full.prisma as never, routine, prefs, env, NOW, trigger)).toEqual({ run: false, reason: "budget" });
+    }
+    const other = fixture(6);
+    const otherScope = { ...scope, botId: "b10" };
+    expect(await proactiveLookStatus(other.prisma as never, otherScope, env, NOW)).toMatchObject({ dailyLimit: 6 });
+    expect(await evaluateScheduledLook(other.prisma as never, { ...routine, ...otherScope }, prefs, env, NOW)).toEqual({ run: false, reason: "budget" });
+  });
+
+  it.each(["{", "null", '{"b1":97}', '{"b1":0}', '{"b1":1.5}', '{"b1":"96"}'])(
+    "keeps the configured global budget for invalid override %s", async (raw) => {
+      const env = { MYCELLIOS_PROACTIVE_LOOKS_PER_DAY: "6", MYCELLIOS_PROACTIVE_LOOKS_PER_DAY_BY_BOT: raw };
+      expect(await proactiveLookStatus(mico().prisma as never, scope, env, NOW)).toMatchObject({ dailyLimit: 6 });
+    },
+  );
+
   it("holds back at the daily limit and a Run now never uses it up", async () => {
     const full = mico({ messages: [userSaid(HOUR)], runs: Array.from({ length: 24 }, (_, i) => timer(i * 1000 + 1000)) });
     expect(await evaluate(full, { proactive: proactive() })).toEqual({ run: false, reason: "budget" });

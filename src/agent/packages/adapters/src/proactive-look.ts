@@ -15,6 +15,7 @@ import {
   PROACTIVE_LOOK_ROUTINE_NAME,
   PROACTIVE_LOOK_SOURCE,
   PROACTIVE_LOOK_WINDOW_MS,
+  PROACTIVE_LOOKS_PER_DAY_MAX,
   proactiveLookCron,
   proactiveLookGate,
   proactiveLookPrompt,
@@ -42,6 +43,24 @@ import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.
 type Scope = { spaceId: string; botId: string; userId: string };
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 type Env = Record<string, string | undefined>;
+
+// Routine watch state can be reset by source changes. Keep operator limits outside owner settings.
+function dailyLookLimit(env: Env, botId: string): number {
+  const raw = env.MYCELLIOS_PROACTIVE_LOOKS_PER_DAY_BY_BOT;
+  if (raw) {
+    try {
+      const limits: unknown = JSON.parse(raw);
+      if (limits && typeof limits === "object" && !Array.isArray(limits) && Object.hasOwn(limits, botId)) {
+        const limit = (limits as Record<string, unknown>)[botId];
+        if (typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= PROACTIVE_LOOKS_PER_DAY_MAX)
+          return limit;
+      }
+    } catch {
+      // Malformed operator configuration leaves the global policy in effect.
+    }
+  }
+  return proactiveLooksPerDay(env);
+}
 
 /**
  * Reads and writes the Mico's proactive record under a lock on its row, so concurrent callers take
@@ -515,7 +534,7 @@ export async function proactiveLookStatus(
       : {}),
     pausedReason: setting?.pausedReason ?? null,
     looksToday,
-    dailyLimit: proactiveLooksPerDay(env),
+    dailyLimit: dailyLookLimit(env, scope.botId),
     routineId: routine?.id ?? null,
     ...(routine?.timezone ? { timezone: routine.timezone } : {}),
     nextRunAt: routine?.active && setting?.enabled && !setting.eventsOnly && routine.nextRunAt
@@ -563,7 +582,7 @@ export async function evaluateScheduledLook(
     enabled: setting.enabled,
     pausedReason: setting.pausedReason,
     looksInWindow,
-    dailyLimit: proactiveLooksPerDay(env),
+    dailyLimit: dailyLookLimit(env, routine.botId),
     lastActivityAt: lastMessage?.createdAt ?? null,
     since: sinceValid,
     now,

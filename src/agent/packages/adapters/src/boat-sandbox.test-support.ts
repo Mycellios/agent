@@ -464,17 +464,15 @@ export class FakeBoatApi implements BoatSandboxSdk {
     const desktop = this.desktop(command);
     if (desktop) return finished(desktop);
 
-    // `exec 3< FILE || exit 1; rm -f -- FILE; . /dev/fd/3 || exit 1; exec 3<&-; argv`
-    const sourced = command.match(
-      /^exec 3< ('[^']*') \|\| exit 1; rm -f -- \1; \. \/dev\/fd\/3 \|\| exit 1; exec 3<&-; ([\s\S]*)$/,
-    );
+    const sourced = command.match(/^\. ('[^']*') \|\| exit 1; ([\s\S]*)$/);
     if (sourced) {
       const envFile = String(parse(sourced[1]!)[0]);
       const file = box.files.get(envFile);
       if (!file) return finished({ exitCode: 1, stderr: "No such file or directory\n" });
       box.files.delete(envFile);
       const env = { ...box.env };
-      for (const token of parse(Buffer.from(file.content).toString("utf8"))) {
+      const script = Buffer.from(file.content).toString("utf8");
+      for (const token of parse(script.slice(script.indexOf("\n") + 1))) {
         if (typeof token !== "string" || token === "export") continue;
         const [name, ...value] = token.split("=");
         env[name!] = value.join("=");

@@ -1,6 +1,8 @@
+export const LIVE_MODEL_CATALOG_ENV = "RAKAZO_LIVE_MODEL_CATALOG";
+
 /** Deployment-wide catalog probing switch; tests opt in with injected transports. */
 export function liveModelCatalogEnabled(source: NodeJS.ProcessEnv = process.env): boolean {
-  return source.RAKAZO_LIVE_MODEL_CATALOG?.trim().toLowerCase() !== "off";
+  return source[LIVE_MODEL_CATALOG_ENV]?.trim().toLowerCase() !== "off";
 }
 
 export type CatalogFetch<T> = { attempted: false } | { attempted: true; models: T[] | undefined };

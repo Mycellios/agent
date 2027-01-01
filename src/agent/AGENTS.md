@@ -493,7 +493,9 @@
   BYPASSRLS) for lock order, the limit, prior work and the claim release.
 - Proactive looks (`specs/proactive-micos/spec.md`, phase 2) are available unless `MYCELLIOS_PROACTIVE_LOOKS`
   is `0`, `false` or `off`; each Mico's look stays off until the person turns it on
-  (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). One routine per Mico, identified by
+  (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). Keep exact-ID operator limits
+  (MYCELLIOS_PROACTIVE_LOOKS_PER_DAY_BY_BOT, 1–96) shared by status and scheduled gates.
+  One routine per Mico, identified by
   `PROACTIVE_LOOK_SOURCE` in its provenance and run in its main chat, is made, edited, paused and
   removed only by the `proactive.*` procedures (owner only) under the bot row lock, with the
   `proactive` record in `Bot.micoPreferences`; no routine, tool or model creates it or turns it back
@@ -980,7 +982,7 @@
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside
-  that deadline. Qualify first language entry and returning-user Settings navigation.
+  that deadline. Web opens directly with the saved or browser locale. First-time visitors can request the picker with ?chooseLanguage=1 on /sign-in or /app. Qualify Desktop first language entry and returning-user Settings navigation.
 - While route or panel content first loads, reuse the kit's Skeleton through
   LoadingSkeleton with the destination's layout. Retain populated content during
   background reads and preserve errors, empty states and in-progress actions.

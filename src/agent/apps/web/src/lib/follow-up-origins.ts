@@ -1,6 +1,7 @@
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import {
+  SPACE_ID_HEADER,
   FollowUpProfile,
   AssistanceView,
   followUpProfileChange,
@@ -20,7 +21,7 @@ function remoteClient(base: string): RpcClient {
       fetch(input, init, options) {
         const request = new Request(input, init);
         if (options.context.spaceId)
-          request.headers.set("x-rakazo-space-id", options.context.spaceId);
+          request.headers.set(SPACE_ID_HEADER, options.context.spaceId);
         return fetch(request, {
           credentials: "include",
           redirect: "error",
