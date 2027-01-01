@@ -13,7 +13,7 @@ import { listenPreIdentity } from "./centinela-pre-transport.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const peer = z.strictObject({ pid: z.int().positive(), uid: z.int().positive() });
-const binding = z.strictObject({
+export const binding = z.strictObject({
   requestId: z.uuidv4(),
   reservationSha256: digest,
   reservation,
@@ -107,7 +107,7 @@ export async function mountPreIdentity(host: PrivatePreHost, authenticated: Bind
     const listener = await listenPreIdentity(service, r, channel);
     combined.throwIfAborted();
     requireValid(Date.now() < Math.min(end, Date.parse(r.deadline)));
-    return { port: listener.port, close };
+    return { port: listener.port, close, closed: combined };
   } catch {
     clearTimeout(timer);
     close();
