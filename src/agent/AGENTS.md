@@ -5275,3 +5275,8 @@ The worker checks ownership again and calls only the read-only, no-argument
 `daily_summary_read` tool in a temporary session. Pass only today's validated
 UTC aggregate to the private routine, never raw MCP content. No tool assignment
 or API key is created. Verify routine-context and the private-source migration.
+
+- Store trials use the isolated npm project in infra/store and com.mycellios.store.
+  Keep it separate from apps/android signing and apps/mobile Expo. Follow its README
+  for the packaged web build, Engine version, native generation, offline checks and
+  unsigned outputs. Never expose the local Capacitor bridge to hosted Agent content.

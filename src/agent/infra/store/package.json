@@ -1,0 +1,17 @@
+{
+  "name": "mycellios-store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:store": "node prepare.mjs",
+    "test": "node --test store.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2"
+  }
+}

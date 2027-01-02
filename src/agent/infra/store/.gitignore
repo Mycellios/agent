@@ -1,0 +1,9 @@
+/out/
+/node_modules/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.ipa
+*.apk
+*.aab

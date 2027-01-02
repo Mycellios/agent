@@ -1,0 +1,32 @@
+name: Capacitor iOS preview
+on:
+  pull_request:
+    paths:
+      - 'src/agent/infra/store/**'
+      - '.github/workflows/store-preview.yml'
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare the iOS project with a fixture version
+        run: |
+          node scripts/prepare-engine.mjs
+          npm ci --prefix src/agent --ignore-scripts --no-audit --no-fund
+          cd src/agent/infra/store
+          npm ci --ignore-scripts --no-audit --no-fund
+          node prepare.mjs ios 0.1.0
+      - name: Compile for a generic iPhone without signing or uploading
+        working-directory: src/agent/infra/store/out/ios/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
