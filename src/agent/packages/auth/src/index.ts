@@ -86,6 +86,7 @@ export interface AuthEnv {
   email?: TransactionalEmailProvider;
   /** Receives manual central-account deletion requests. Unset keeps that route closed. */
   privacyContact?: string;
+  privacyEmail?: TransactionalEmailProvider;
   logger?: BetterAuthOptions["logger"];
   onEmailError?: (error: unknown) => void;
   beforeDeleteUser?: (userId: string) => Promise<void>;
@@ -371,6 +372,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       nativeExpo(env.oidc),
       accountSecurity(env.email, env.oidc?.name, env.oidc?.issuer, env.passwordAuth !== false, {
         contact: env.privacyContact,
+        delivery: env.privacyEmail,
         onError: env.onEmailError,
       }),
       ...(discovery ? [discovery.plugin] : []),

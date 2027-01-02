@@ -185,7 +185,7 @@ import { directChannelEnv } from "./direct-channel-signaling.js";
 import { browserTabsClient, browserTabsKey } from "../../../packages/adapters/src/browser-tabs-relay.js";
 import { mountDesktopWhatsApp } from "./desktop-whatsapp.js";
 import { mountDiagramScript } from "./diagram-script.js";
-import { configuredEmailProvider } from "./email.js";
+import { configuredEmailProvider, configuredPrivacyEmail } from "./email.js";
 import type { AppEnv } from "./env.js";
 import { loadEnv } from "./env.js";
 import { healthRoutes } from "./health.js";
@@ -521,6 +521,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     discordInstallations,
     whatsappAgentInstallations,
   );
+  const privacyEmail = configuredPrivacyEmail(env);
   const configuredEmail = emailOverride ?? configuredEmailProvider(env);
   const localEmailEmulator =
     !configuredEmail && env.emailEmulator
@@ -629,6 +630,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     signupAllowlist: env.signupAllowlist,
     email,
     privacyContact: env.privacyContact,
+    privacyEmail,
     logger: {
       level: "error",
       log: (_level, _message, ...args) =>
@@ -1873,7 +1875,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       await messaging?.shutdown?.();
       await teamChatBridge?.stop();
       await stopInstalledBridges?.();
-      await email?.drain?.();
+      await Promise.all([email?.drain?.(), privacyEmail?.drain?.()]);
       await reconciler?.stop();
       await oauthTokenUpgrade;
       await qwenCalls.drainHistory();

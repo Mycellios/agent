@@ -18,3 +18,13 @@ export function configuredEmailProvider(
       throw new Error("EMAIL_PROVIDER must be none, smtp, or resend");
   }
 }
+
+/** This transport is passed only to the central privacy request handler. */
+export function configuredPrivacyEmail(
+  env: Pick<AppEnv, "privacySmtpUrl" | "privacyEmailFrom" | "privacyContact">,
+): TransactionalEmailProvider | undefined {
+  if (!env.privacySmtpUrl && !env.privacyEmailFrom) return undefined;
+  if (!env.privacySmtpUrl || !env.privacyEmailFrom || !env.privacyContact)
+    throw new Error("Privacy SMTP requires a server, sender and privacy contact");
+  return new SmtpEmailProvider({ url: env.privacySmtpUrl, from: env.privacyEmailFrom });
+}
