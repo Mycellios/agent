@@ -1,0 +1,33 @@
+# PRE only. Static unit: started for one rehearsal window and stopped afterwards. Never enabled.
+[Unit]
+Description=PRE · Modelo de Centinela por la lista centinela-qa de OmniRoute
+
+[Service]
+User=qa-omniroute-pre
+Group=qa-executor-pre
+RuntimeDirectory=qa-omniroute-pre
+RuntimeDirectoryMode=0710
+LoadCredentialEncrypted=omniroute-key:/etc/qa-identity-pre/qa-omniroute-pre/key.cred
+BindReadOnlyPaths=/opt/qa-pre-12837/client/runtime/bin/node:/usr/bin/node
+ExecStart=/usr/bin/node /mnt/modelos/qa-centinela-pre/agent/src/agent/scripts/centinela-pre-model.mjs
+RuntimeMaxSec=2400
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+InaccessiblePaths=-/srv
+LimitCORE=0
+UMask=0077
+StandardInput=null
+StandardOutput=null
+StandardError=null
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# The local resolver and the Cloudflare ranges in front of OmniRoute. Nothing else.
+IPAddressDeny=any
+IPAddressAllow=localhost 104.16.0.0/13 172.64.0.0/13 2606:4700::/32
