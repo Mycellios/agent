@@ -1,4 +1,4 @@
-import { isStoreApp } from "./store-app";
+import { isStoreApp, storeErrorText } from "./store-app";
 import { t } from "@lingui/core/macro";
 import { isNetworkVoiceErrorCode, isVoiceAccountErrorCode } from "@mycellios/contracts";
 import type { CredentialField } from "@mycellios/core";
@@ -48,7 +48,7 @@ export function errorText(error: unknown, fallback = t`Something went wrong. Try
     return t`Mycellios is not answering right now, usually for a minute while it updates. Nothing was changed. Try again shortly.`;
   if (message === "Mycellios models are temporarily unavailable. Try again.")
     return t`Mycellios models are not available right now. Try again shortly.`;
-  return (
+  return storeErrorText(
     voiceAccountErrorText(error) ??
     userErrorMessage(error, {
       fallback,

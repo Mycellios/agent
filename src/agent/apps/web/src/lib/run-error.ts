@@ -1,6 +1,6 @@
-import { isStoreApp } from "./store-app";
+import { isStoreApp, storeErrorText } from "./store-app";
 import { i18n } from "@lingui/core";
-import type { RunErrorTranslator } from "@mycellios/core";
+import { normalizeRunError as normalizeCoreError, type RunErrorTranslator } from "@mycellios/core";
 
 /** Static descriptors keep shared run-error messages in Lingui extraction. */
 export const translateRunError: RunErrorTranslator = (message, values) => {
@@ -278,4 +278,15 @@ export const translateRunError: RunErrorTranslator = (message, values) => {
     default:
       return message;
   }
+};
+
+// Normalize first so classification, provider recovery and fallback metadata stay intact.
+export const normalizeRunError: typeof normalizeCoreError = (...args) => {
+  const result = normalizeCoreError(...args);
+  if (!isStoreApp()) return result;
+  return {
+    ...result,
+    summary: storeErrorText(result.summary),
+    details: storeErrorText(result.details),
+  };
 };

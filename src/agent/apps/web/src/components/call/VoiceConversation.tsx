@@ -5,7 +5,7 @@ import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } f
 import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
 import type { DesktopVoiceOverlayState, GroupMember, LocalVoiceStatus } from "@mycellios/contracts";
 import { useLingui } from "@lingui/react/macro";
-import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normalizeRunError, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
+import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { LiquidDrop } from "./LiquidDrop";
 import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
@@ -23,7 +23,7 @@ import { clearLiveVoiceCall, setLiveVoiceCall } from "../../lib/live-voice-call"
 import { registerContinuousVoiceCloser } from "../../lib/continuous-voice-owner";
 import { endCall, finishAfterCallWrites, type ManagedPickup, trackLiveWrite } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
-import { translateRunError } from "../../lib/run-error";
+import { normalizeRunError, translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "../../lib/live-transcription";
 import {

@@ -1,15 +1,16 @@
+import { storeErrorText } from "../lib/store-app";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { routineThreadPath } from "../lib/routine-thread-path";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { RoutineHistory, RoutineIgnoredEvent, RoutineRun } from "@mycellios/contracts";
 import type { RpcClient } from "../lib/rpc";
-import { isRetryableError, normalizeRunError } from "@mycellios/core";
+import { isRetryableError } from "@mycellios/core";
 import { Button, Collapsible, CollapsibleContent } from "@mycellios/ui-web";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { rpc } from "../lib/rpc";
-import { translateRunError } from "../lib/run-error";
+import { normalizeRunError, translateRunError } from "../lib/run-error";
 import { formatToolActivityDuration } from "../lib/tool-activity-view";
 import { statusLabel, statusTone } from "./ActivityList";
 
@@ -366,7 +367,7 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
             <p>{normalizeRunError(run.error, translateRunError, i18n.locale || "en").summary}</p>
             <details key={run.error} className="mt-1">
               <summary className="w-fit cursor-pointer">{t`Details`}</summary>
-              <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{run.error}</pre>
+              <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{storeErrorText(run.error)}</pre>
             </details>
           </div>
         ) : null}

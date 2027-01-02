@@ -4,3 +4,18 @@ export function isStoreApp(): boolean {
   return import.meta.env.VITE_STORE_PACKAGE === "android" ||
     (typeof window !== "undefined" && Reflect.get(window, "__mycelliosStore") === true);
 }
+
+// Stored failures can include the same advice in plain text, a provider response
+// or a backup model's diagnostics. Only change known product copy at display time.
+export function storeErrorText(text: string): string {
+  if (!isStoreApp()) return text;
+  return text
+    .replaceAll(" Add Credits or choose the free model.", " Choose the free model.")
+    .replaceAll(" Add credits in Billing or connect your own API key.", " Connect your own API key.")
+    .replaceAll("Connect your own API key in Models or choose Mycellios credits in Billing.", "Connect your own API key in Models.")
+    .replaceAll(" Add Credits in Mycellios to continue.", "")
+    .replaceAll(" Add Credits in Billing.", "")
+    .replaceAll(" Add credits to continue.", "")
+    .replaceAll("Add Mycellios Credits in Billing to use them here.", "Not enough Mycellios Credits.")
+    .replaceAll(" Ask the person to add Credits; do not retry automatically.", " Do not retry automatically.");
+}
