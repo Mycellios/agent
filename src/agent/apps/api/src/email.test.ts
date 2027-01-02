@@ -43,6 +43,8 @@ it("does not enable general mail from privacy settings", () => {
   };
   expect(configuredEmailProvider(env)).toBeUndefined();
   expect(configuredPrivacyEmail(env)?.describe().id).toBe("smtp");
-  expect(() => configuredPrivacyEmail({ ...env, privacyContact: undefined })).toThrow("Privacy SMTP");
+  expect(() => configuredPrivacyEmail({ ...env, privacyContact: undefined })).toThrow(
+    "Privacy SMTP",
+  );
   expect(configuredPrivacyEmail({})).toBeUndefined();
 });
