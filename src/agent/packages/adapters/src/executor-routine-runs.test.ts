@@ -503,6 +503,27 @@ describe("routine runs in their own conversation", () => {
     expect(offered.prompt).toContain("lead with who did what");
   });
 
+  it.each(["Sin novedades.", "NO CHANGES", "No hay novedades"])("keeps %s in chat without an alert", async reply => {
+    const { send, finalizeRun } = await turn(ROUTINE, {
+      trigger: "routine", clientNonce: "routine-timer:routine-1:2026-11-22T08:00:00.000Z", reply,
+    });
+    expect(finalized(finalizeRun)).toMatchObject({ routineNotice: "none", quiet: false, blocks: [{ kind: "text", text: reply }] });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["routine-test:abc", "Sin novedades.", false],
+    ["routine-timer:routine-1:2026-11-22T08:00:00.000Z", "ℹ️ Falló la conexión.", false],
+    ["routine-timer:routine-1:2026-11-22T08:00:00.000Z", "ℹ️ ¿Lo autorizas?", false],
+    ["routine-timer:routine-1:2026-11-22T08:00:00.000Z", "Sin novedades. Falló la conexión.", false],
+    ["routine-timer:routine-1:2026-11-22T08:00:00.000Z", "Sin novedades. ¿Puedes aprobar el pago?", false],
+    ["routine-timer:routine-1:2026-11-22T08:00:00.000Z", "Hay dos resultados nuevos.", true],
+  ] as const)("delivers %s: %s", async (clientNonce, reply, silent) => {
+    const { send } = await turn(ROUTINE, { trigger: "routine", clientNonce, reply });
+    expect(send).toHaveBeenCalledOnce();
+    expect(Boolean((send.mock.calls[0] as unknown as [{ silent?: boolean }])[0].silent)).toBe(silent);
+  });
+
   it("finishes a scheduled run with nothing new as a quiet run", async () => {
     const { offered, finalizeRun } = await turn(ROUTINE, {
       trigger: "routine",

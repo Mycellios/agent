@@ -210,6 +210,13 @@ describe("expo push", () => {
     const secondInit = (fetchMock.mock.calls[1] as [string, RequestInit])[1];
     const secondBody = JSON.parse(String(secondInit.body)) as { data: { deliveryId: string } };
     expect(secondBody.data.deliveryId).not.toBe(body.data.deliveryId);
+    expect(body).not.toHaveProperty("sound");
+    await push.send(
+      { kind: "completion", silent: true, title: "Ready", body: "Results", botId: "bot-1", threadId: "th-1" },
+      notifyContext,
+    );
+    const quiet = (fetchMock.mock.calls[2] as [string, RequestInit])[1];
+    expect(JSON.parse(String(quiet.body))).toHaveProperty("sound", null);
   });
 
   it("puts the space and group on the payload a tap opens", () => {

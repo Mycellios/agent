@@ -21,7 +21,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_SOURCE, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_SOURCE, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineTimerScheduledAt, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -13680,6 +13680,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               ? botMessageOutcomeFromMidTurn(text, midTurnUserTexts)
               : null;
           await settleRunningHelpers();
+          // Decide before truncation. Manual runs, reminders, failures and rich replies keep their alerts.
+          const routineNotice = run.trigger === "routine" && run.routineId &&
+            routineTimerScheduledAt(run.routineId, run.clientNonce) && !automaticReview &&
+            !reportedRoutineFailure && !pausedOwnRoutine && !publishedMidTurnUserMessage && !handedOff &&
+            !thread.groupId && blocks.length === 1 && blocks[0]?.kind === "text" && blocks[0].text.trim() === text.trim()
+            ? scheduledReportNotice(text) : undefined;
           const receipt = scheduledLook && text.trim() && blocks.length && !reportedRoutineFailure
             ? lookReceipt(text, lookUrgent, lookSource)
             : undefined;
@@ -13700,6 +13706,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               ? { nextPromptPending: true }
               : {}),
             ...(reactionBlocks && reactionTarget ? { reactionToMessageId: reactionTarget } : {}),
+            ...(routineNotice ? { routineNotice } : {}),
             markUnread: completionMarksUnread(
               run.trigger,
               text,
@@ -13840,8 +13847,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               body: notifyBody,
               botId: bot.id,
               threadId: thread.id,
+              ...(routineNotice === "silent" ? { silent: true } : {}),
               ...(scheduledLook ? { lookRunId: run.id } : {}),
-            }, { quietCompletion: suppressAlert || (scheduledLook && (!interrupt || completed.withheld === true)) });
+            }, { quietCompletion: routineNotice === "none" || suppressAlert || (scheduledLook && (!interrupt || completed.withheld === true)) });
           }
           // Last, and never fatal: the run is already finalized, so a failure here must not reach
           // the catch block below, where a second finalizeRun would match no rows and silently
@@ -15838,7 +15846,7 @@ export function longWorkProgressGuidance(maxLength = messageUserMaxLength()): st
   return `${LIVE_TURN_NARRATION} During long computer tasks or multi-step jobs, use message_user only when a material finding, changed plan or blocker is useful to the user. Do not send updates merely because time has passed. Base updates on observed actions and results, in the user's language; do not invent progress, percentages or completion estimates. Do not interrupt a running tool just to send an update. message_user is capped at ${maxLength} characters and will be silently cut off if you exceed it \u2014 never put your final answer, a report, or any long-form deliverable in it. Put a concise, self-contained final answer in your normal reply: the result, any required next action and important limits. Do not repeat the investigation or progress log. Provide a full report only when requested.`;
 }
 
-export const ROUTINE_SILENT_REPLY_GUIDANCE = `This run was scheduled, not asked in chat. Report only what changed since your previous report, in one short paragraph. When nothing material changed — the same blockers, the same commits, the same counts, the same next step — the entire final assistant reply must be exactly ${NO_RESPONSE}: no all-clear, no "nothing new" summary, no repeated baseline, and no meta note that you are staying silent. Do not restate hashes, paths, worktrees or counts that did not change. Do not call message_user unless you have something to report.`;
+export const ROUTINE_SILENT_REPLY_GUIDANCE = `This run was scheduled, not asked in chat. Report only what changed since your previous report, in one short paragraph. Always report new blockers, connection problems, deadlines, risks and decisions that need a person. When in doubt report the result. When nothing material changed — the same blockers, the same commits, the same counts, the same next step — the entire final assistant reply must be exactly ${NO_RESPONSE}: no all-clear, no "nothing new" summary, no repeated baseline, and no meta note that you are staying silent. Do not restate hashes, paths, worktrees or counts that did not change. Do not call message_user unless you have something to report.`;
 
 const ROUTINE_PREVIEW_GUIDANCE = [
   "For a personal update, the first sentence is the phone preview. In the person's language, lead with who did what and why it matters to them.",
@@ -15982,6 +15990,16 @@ export function helperFailedNotice(botName: string, helperName: string, botId: s
     botId,
     threadId,
   };
+}
+
+function scheduledReportNotice(text: string): "none" | "silent" | undefined {
+  const report = text.trim();
+  if (/^(?:sin novedades|no hay (?:novedades|cambios)|sin cambios|no (?:news|changes|updates)|nothing new)\.?$/iu.test(report))
+    return "none";
+  // A positive signal changes sound only. Never hide free-form text, even if it starts like an all-clear.
+  if (/^(?:ℹ️? )?(?:(?:hay )?(?:[1-9]\d*|dos|tres) (?:resultados nuevos|nuevos resultados)|[1-9]\d* new results?)\.?$/iu.test(report))
+    return "silent";
+  return undefined;
 }
 
 /** User-facing text for completion notifications; empty when only tool/step activity remains. */
