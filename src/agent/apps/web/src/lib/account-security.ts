@@ -33,3 +33,20 @@ export async function requestAccountDeletionCode() {
     throw new Error(authErrorText(body, t`Could not continue`));
   }
 }
+
+export async function requestMycelliosDeletion(): Promise<boolean> {
+  try {
+    const response = await fetch(appPath("/api/auth/request-mycellios-deletion"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status !== 200) return false;
+    const result = await readBoundedJsonResponse<{ success?: boolean }>(response, 2048);
+    return result?.success === true;
+  } catch {
+    return false;
+  }
+}

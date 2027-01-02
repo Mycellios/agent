@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchAccountSecurity, requestAccountDeletionCode } from "./account-security";
+import { fetchAccountSecurity, requestAccountDeletionCode, requestMycelliosDeletion } from "./account-security";
 
 afterEach(() => vi.unstubAllGlobals());
 it("falls back to password account controls on an older server's 404", async () => {
@@ -52,4 +52,12 @@ it("localizes non-JSON successful account-security responses", async () => {
     vi.fn(async () => new Response("<html>Gateway error</html>")),
   );
   await expect(fetchAccountSecurity()).rejects.toThrow("Could not load sign-in options");
+});
+
+it.each([200, 403, 503])("requires a confirmed privacy request, status %s", async (status) => {
+  const send = vi.fn(async () => Response.json({ success: true }, { status }));
+  vi.stubGlobal("fetch", send);
+  expect(await requestMycelliosDeletion()).toBe(status === 200);
+  expect(send).toHaveBeenCalledWith(expect.stringMatching(/request-mycellios-deletion$/),
+    expect.objectContaining({ method: "POST", body: "{}", redirect: "error" }));
 });

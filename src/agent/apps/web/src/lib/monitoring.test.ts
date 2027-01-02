@@ -270,3 +270,17 @@ describe("browser monitoring", () => {
     });
   });
 });
+
+it("does not initialize reporting or request user identifiers in store builds", async () => {
+  vi.stubGlobal("window", { __mycelliosStore: true });
+  try {
+    vi.resetModules();
+    const store = await import("./monitoring");
+    const send = respond({});
+    expect(await store.startMonitoring(send)).toBe(false);
+    await store.identifyMonitoringUser(true, send);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

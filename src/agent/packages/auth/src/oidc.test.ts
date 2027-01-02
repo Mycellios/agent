@@ -1466,3 +1466,116 @@ describe("first-party native authorization on the Agent origin", () => {
     expect(proxy.headers.getSetCookie()).toHaveLength(0);
   });
 });
+
+describe("central account deletion requests", () => {
+  const path = "/request-mycellios-deletion";
+  const privacyContact = "privacy@example.test";
+  const send = vi.fn(async (_message: { to: string; subject: string; text: string }) => undefined);
+  const provider: AuthEnv["email"] = {
+    describe: () => ({
+      id: "offline-email",
+      contractVersion: "1",
+      adapterVersion: "1",
+      capabilities: { transactional: true },
+    }),
+    send,
+  };
+  const ready = (options: Partial<AuthEnv> = {}) =>
+    setup({ email: provider, privacyContact, ...options });
+  const failure = async (response: Response, status: number, code: string) => {
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
+  };
+
+  beforeEach(() => {
+    send.mockReset();
+  });
+
+  it("emails only the session holder's address to the privacy contact and deletes nothing", async () => {
+    ready();
+    await signIn();
+    send.mockClear();
+    const response = await request(path, {});
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(send).toHaveBeenCalledTimes(1);
+    const message = send.mock.calls[0]![0];
+    expect(message.to).toBe(privacyContact);
+    expect(message.text).toContain("sso@example.test");
+    expect(message.subject).not.toContain("sso@example.test");
+    expect(rows("user")).toHaveLength(1);
+    expect(rows("account")).toHaveLength(1);
+    expect(rows("session")).toHaveLength(1);
+  });
+
+  it("accepts no client field", async () => {
+    ready();
+    await signIn();
+    send.mockClear();
+    const response = await request(path, { email: "victim@example.test" });
+    expect(response.status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("requires a session and a trusted origin", async () => {
+    ready();
+    expect((await request(path, {})).status).toBe(401);
+    await signIn();
+    send.mockClear();
+    for (const value of [null, "https://attacker.example.test"])
+      expect((await request(path, {}, undefined, { origin: value })).status).toBe(403);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("requires a verified email", async () => {
+    ready();
+    await signIn();
+    send.mockClear();
+    rows("user")[0]!.emailVerified = false;
+    await failure(await request(path, {}), 403, "EMAIL_VERIFICATION_REQUIRED");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("requires an account linked to the current issuer", async () => {
+    ready();
+    await signIn();
+    send.mockClear();
+    rows("user")[0]!.emailVerified = true;
+    rows("account")[0]!.accountId = oidcAccountSubject("https://old.example.test", "subject-1");
+    await failure(await request(path, {}), 403, "OIDC_ACCOUNT_REQUIRED");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<AuthEnv>]>([
+    ["email delivery", { email: undefined }],
+    ["a privacy contact", { privacyContact: undefined }],
+    ["a valid privacy contact", { privacyContact: "not-an-address" }],
+  ])("answers 503 without %s", async (_name, options) => {
+    ready(options);
+    await signIn();
+    send.mockClear();
+    await failure(await request(path, {}), 503, "DELETION_REQUEST_UNAVAILABLE");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("never reports success when delivery fails", async () => {
+    const onEmailError = vi.fn();
+    ready({ onEmailError });
+    await signIn();
+    send.mockReset();
+    const error = new Error("offline delivery failure");
+    send.mockRejectedValue(error);
+    await failure(await request(path, {}), 503, "DELETION_REQUEST_NOT_SENT");
+    expect(onEmailError).toHaveBeenCalledWith(new Error("Privacy request delivery failed"));
+  });
+
+  it("limits repeated requests", async () => {
+    ready({ rateLimit: true });
+    await signIn();
+    send.mockClear();
+    for (let attempt = 0; attempt < 3; attempt++)
+      expect((await request(path, {})).status).toBe(200);
+    expect((await request(path, {})).status).toBe(429);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+});

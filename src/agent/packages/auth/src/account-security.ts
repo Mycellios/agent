@@ -7,11 +7,12 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
   freshSessionMiddleware,
+  sensitiveSessionMiddleware,
   sessionMiddleware,
 } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
 import { z } from "zod";
-import { accountDeletionEmail } from "./email.js";
+import { accountDeletionEmail, mycelliosDeletionRequestEmail } from "./email.js";
 import { isCurrentOidcAccount } from "./oidc.js";
 
 export const oidcProofKey = (sessionId: string) => `oidc-reauth-${sessionId}`;
@@ -21,7 +22,10 @@ export function accountSecurity(
   ssoName?: string,
   ssoIssuer?: string,
   passwordChangeEnabled = true,
+  /** Where manual central-account deletion requests go. Unset keeps the route closed. */
+  deletionRequest: { contact?: string; onError?: (error: unknown) => void } = {},
 ): BetterAuthPlugin {
+  const privacyContact = z.email().safeParse(deletionRequest.contact?.trim()).data;
   return {
     id: "account-security",
     endpoints: {
@@ -96,6 +100,54 @@ export function accountSecurity(
             expiresAt: new Date(Date.now() + 10 * 60_000),
           });
           await email.send(await accountDeletionEmail(user.email, token));
+          return ctx.json({ success: true });
+        },
+      ),
+      requestMycelliosDeletion: createAuthEndpoint(
+        "/request-mycellios-deletion",
+        {
+          method: "POST",
+          requireHeaders: true,
+          use: [sensitiveSessionMiddleware],
+          // The holder comes from the session: no client field is accepted.
+          body: z.object({}).strict().optional(),
+        },
+        async (ctx) => {
+          const user = ctx.context.session.user;
+          if (!email || !privacyContact || !ssoIssuer) {
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              code: "DELETION_REQUEST_UNAVAILABLE",
+              message: "Account deletion requests are not available",
+            });
+          }
+          if (!user.emailVerified) {
+            throw new APIError("FORBIDDEN", {
+              code: "EMAIL_VERIFICATION_REQUIRED",
+              message: "Email verification required",
+            });
+          }
+          const accounts = await ctx.context.internalAdapter.findAccounts(user.id);
+          const linked = await Promise.all(
+            accounts.map((account) =>
+              isCurrentOidcAccount(account, ssoIssuer, ctx.context.secretConfig),
+            ),
+          );
+          if (!linked.some(Boolean)) {
+            throw new APIError("FORBIDDEN", {
+              code: "OIDC_ACCOUNT_REQUIRED",
+              message: "A linked account is required",
+            });
+          }
+          // Only asks a person to act. Nothing is deleted or changed here.
+          try {
+            await email.send(await mycelliosDeletionRequestEmail(privacyContact, user.email));
+          } catch {
+            deletionRequest.onError?.(new Error("Privacy request delivery failed"));
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              code: "DELETION_REQUEST_NOT_SENT",
+              message: "The request could not be sent. Try again.",
+            });
+          }
           return ctx.json({ success: true });
         },
       ),

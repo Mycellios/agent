@@ -17,7 +17,7 @@ for (const [platform,dir] of [['android','android/app/src/main/assets'],['ios','
     const root = 'out/'+platform+'/'+dir;
     const config = JSON.parse(read(root+'/capacitor.config.json'));
     assert.equal(config.appId,'com.mycellios.store');
-    assert.equal(config.server.hostname,'localhost');
+    assert.equal(config.server.hostname,platform === 'ios' ? 'shell.mycellios.invalid' : 'localhost');
     assert.equal(config.server.url,undefined);
     assert.equal(config.server.allowNavigation,undefined);
     assert.equal(config.server.cleartext,false);
@@ -66,5 +66,21 @@ test('iOS presentation check permits the consent hop and checks Agent again on r
   assert.equal(allowed('/agent/app', 'hidden'), true);
   for (const path of ['/oauth/consent/', '/oauth/consent-extra', '/account', 'https://example.org/oauth/consent', 'http://www.mycellios.com/oauth/consent']) {
     assert.equal(allowed(path), false, path);
+  }
+});
+
+test('iOS account shortcut opens the profile without a deletion command', () => {
+  const source = read('out/ios/ios/App/App/SceneDelegate.swift');
+  assert.match(source, /https:\/\/www\.mycellios\.com\/agent\/app\?delete-account=1"/);
+  assert.match(source, /shortcutItem\.type == deletionShortcut/);
+  assert.match(source, /url\.host == "shell\.mycellios\.invalid"/);
+  assert.doesNotMatch(source, /delete-user|request-mycellios-deletion/);
+});
+
+test('both shells limit legal links to exact production documents', () => {
+  for (const path of ['MainActivity.java', 'out/ios/ios/App/App/SceneDelegate.swift']) {
+    const source = read(path);
+    for (const page of ['privacy', 'terms']) assert(source.includes(`"https://www.mycellios.com/${page}"`));
+    assert.match(source, /hasGesture\(\)|\.linkActivated/);
   }
 });

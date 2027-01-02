@@ -122,3 +122,22 @@ export function accountDeletionEmail(email: string, code: string): Promise<Trans
     </>,
   );
 }
+
+/** Sent to the operator's privacy contact, never to an address the client chooses. */
+export function mycelliosDeletionRequestEmail(
+  privacyContact: string,
+  holderEmail: string,
+): Promise<TransactionalEmail> {
+  return message(
+    privacyContact,
+    "Mycellios account deletion request",
+    <>
+      <Text>
+        The holder of this verified email address asks for manual deletion of their central
+        Mycellios account:
+      </Text>
+      <Text>{holderEmail}</Text>
+      <Text>Verify the linked identity and any active subscriptions before processing. This request alone does not authorize erasure.</Text>
+    </>,
+  );
+}

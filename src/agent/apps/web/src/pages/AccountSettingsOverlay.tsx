@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AccountSecurity } from "@mycellios/contracts";
 import {
@@ -305,6 +306,21 @@ export function GeneralSettingsPanels({
         ) : null}
       </SettingsGroup> : null}
       {mode === "profile" && signOutError && <p role="alert" className="text-sm text-destructive">{signOutError}</p>}
+      {mode === "profile" && (
+        <SettingsGroup title={t`Account access`}>
+          <div className="px-4 py-3">
+            <AccountAccess onSecurity={setAccountSecurity} />
+          </div>
+          <a
+            className="block px-4 py-3 text-sm underline underline-offset-4"
+            href="https://www.mycellios.com/privacy"
+            target={isStoreApp() ? "_self" : "_blank"}
+            rel="noopener noreferrer"
+          >
+            <Trans>Privacy policy</Trans>
+          </a>
+        </SettingsGroup>
+      )}
       {mode === "profile" && accountId && <MobileSessions key={`sessions:${accountId}`} accountId={accountId} allDevices />}
 
       {mode === "all" && <AppearanceSettingsPanel />}
@@ -511,7 +527,7 @@ export function GeneralSettingsPanels({
 
       {mode !== "general" && accountId ? <SignInMethodsSettings key={`sign-in:${accountId}`} accountId={accountId} /> : null}
       {mode === "all" ? <SkillLibrarySettings /> : null}
-      {mode !== "general" ? <Disclosure alwaysVisible summary={t`Account access`} className="rk-settings-details" summaryClassName="w-full py-2 text-sm text-muted-foreground"><AccountAccess onSecurity={setAccountSecurity} /></Disclosure> : null}
+      {mode === "all" ? <Disclosure alwaysVisible summary={t`Account access`} className="rk-settings-details" summaryClassName="w-full py-2 text-sm text-muted-foreground"><AccountAccess onSecurity={setAccountSecurity} /></Disclosure> : null}
     </div>
   );
 }

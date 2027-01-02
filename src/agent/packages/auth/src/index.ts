@@ -84,6 +84,8 @@ export interface AuthEnv {
   /** SHA-256 signing certificate fingerprints of Android apps allowed to use this server's passkeys. */
   androidAppCertFingerprints?: string[];
   email?: TransactionalEmailProvider;
+  /** Receives manual central-account deletion requests. Unset keeps that route closed. */
+  privacyContact?: string;
   logger?: BetterAuthOptions["logger"];
   onEmailError?: (error: unknown) => void;
   beforeDeleteUser?: (userId: string) => Promise<void>;
@@ -175,6 +177,7 @@ export function authRateLimitOptions(nodeEnv = process.env.NODE_ENV, explicit?: 
       ...Object.fromEntries(CREDENTIAL_PATHS.map((path) => [path, rule])),
       [QA_SIGN_IN_PATH]: QA_SIGN_IN_RATE_LIMIT,
       "/request-account-deletion": { window: 600, max: 3 },
+      "/request-mycellios-deletion": { window: 60 * 60, max: 3 },
       "/passkey/verify-authentication": rule,
       "/passkey/verify-registration": rule,
       // Sign-in pages request a challenge on load for passkey autofill.
@@ -366,7 +369,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
       ...(pairing ? [devPairing(prisma, pairing)] : []),
       nativeExpo(env.oidc),
-      accountSecurity(env.email, env.oidc?.name, env.oidc?.issuer, env.passwordAuth !== false),
+      accountSecurity(env.email, env.oidc?.name, env.oidc?.issuer, env.passwordAuth !== false, {
+        contact: env.privacyContact,
+        onError: env.onEmailError,
+      }),
       ...(discovery ? [discovery.plugin] : []),
       ...(emailCodeSignIn
         ? [

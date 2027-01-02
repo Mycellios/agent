@@ -1,3 +1,4 @@
+import { assertStoreRequest } from "./store-app";
 import { pinnedWindowSpace } from "./desktop";
 import { eventAgentContext, eventAgentSpace, withEventAgentHeaders } from "./event-demo-agent";
 import { startupFetch } from "./startup-fetch";
@@ -116,6 +117,7 @@ const displayLink = {
   call: async (...args: Parameters<typeof link.call>) => {
     const [path, input, options] = args;
     // A Private Mico never reaches a server (specs/private-mico/spec.md): refuse before sending.
+    assertStoreRequest(path, input);
     assertNoPrivateMicoReference(input);
     // A guest has no Agent account: the guest data layer answers locally and never calls the API.
     if (guestModeActive()) return (await import("./guest-rpc")).guestCall(path, input, options);

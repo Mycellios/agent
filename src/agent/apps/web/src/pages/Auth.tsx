@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { productBrand, SPORE_WELCOME_REWARD } from "@mycellios/contracts";
 import {
@@ -490,11 +491,11 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 <p className="mt-3 max-w-[320px] text-center text-xs leading-relaxed text-muted-foreground">
                   <Trans>
                     By continuing, you accept the{" "}
-                    <a href={TERMS_URL} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">
+                    <a href={TERMS_URL} target={isStoreApp() ? "_self" : "_blank"} rel="noreferrer" className="text-foreground underline underline-offset-2">
                       Terms of Service
                     </a>{" "}
                     and confirm you have read the{" "}
-                    <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">
+                    <a href={PRIVACY_URL} target={isStoreApp() ? "_self" : "_blank"} rel="noreferrer" className="text-foreground underline underline-offset-2">
                       Privacy Policy
                     </a>
                     .
