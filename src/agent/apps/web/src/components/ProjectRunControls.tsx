@@ -1,3 +1,4 @@
+import { storeErrorText } from "../lib/store-app";
 import { useLingui } from "@lingui/react/macro";
 import type { ProjectRunState } from "@mycellios/contracts";
 import { Button, NativeSelect, NativeSelectOption } from "@mycellios/ui-web";
@@ -270,7 +271,7 @@ export function ProjectRunControls({
       </div>
       {(error || state?.error) && (
         <p role="alert" className="mt-2 break-words text-sm text-destructive">
-          {error || state?.error}
+          {storeErrorText((error || state?.error) ?? "")}
         </p>
       )}
       {details && (

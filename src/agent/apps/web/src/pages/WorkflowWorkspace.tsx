@@ -1,3 +1,4 @@
+import { storeErrorText } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Workflow, WorkflowExecution, WorkflowGraph, WorkflowNode } from "@mycellios/contracts";
 import { workflowPlan } from "@mycellios/contracts";
@@ -455,7 +456,7 @@ export function WorkflowWorkspace({
                         </Button>
                       ) : null}
                     </div>
-                    {run.error ? <p className="text-destructive">{run.error}</p> : null}
+                    {run.error ? <p className="text-destructive">{storeErrorText(run.error)}</p> : null}
                     {Object.entries(run.steps)
                       .filter(([, step]) => step.output)
                       .map(([id, step]) => (
@@ -463,7 +464,7 @@ export function WorkflowWorkspace({
                           key={id}
                           summary={draft.graph.nodes.find((node) => node.id === id)?.title || id}
                         >
-                          <p className="whitespace-pre-wrap break-words py-2">{step.output}</p>
+                          <p className="whitespace-pre-wrap break-words py-2">{storeErrorText(step.output ?? "")}</p>
                         </Disclosure>
                       ))}
                   </div>

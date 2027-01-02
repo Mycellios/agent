@@ -1,3 +1,4 @@
+import { isStoreApp } from "../../lib/store-app";
 import { QwenVoicePicker } from "./QwenVoicePicker";
 import { useLingui } from "@lingui/react/macro";
 import { canAutomaticallyUseCohere, COHERE_DICTATION_LANGUAGES, type LocalVoiceModelKind } from "@mycellios/contracts";
@@ -203,7 +204,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
             ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation.`
             : realtime && !realtime.enabled
               ? t`This server does not offer live voice yet; calls keep the standard voice.`
-              : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
+              : isStoreApp() ? t`Use your own key` : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
         control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
       )}
       {!confirmNetwork && <>

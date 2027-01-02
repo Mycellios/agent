@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { CreateBotInput, ModelHeaderRow, ThinkingLevel } from "@mycellios/contracts";
 import {
@@ -1524,7 +1525,7 @@ export function OnboardingPage() {
                   <Button size="lg" className="w-full" disabled={!canSaveModel} onClick={() => void saveModel()}>
                     <Trans>Continue</Trans>
                   </Button>
-                  {billingEnabled ? (
+                  {billingEnabled && !isStoreApp() ? (
                     <Button
                       variant="ghost"
                       onClick={() =>

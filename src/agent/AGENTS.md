@@ -5280,3 +5280,12 @@ or API key is created. Verify routine-context and the private-source migration.
   Keep it separate from apps/android signing and apps/mobile Expo. Follow its README
   for the packaged web build, Engine version, native generation, offline checks and
   unsigned outputs. Never expose the local Capacitor bridge to hosted Agent content.
+  Both stores use the confirmed com.mycellios.store identifier. Keep checkout,
+  top-ups and billing portals hidden via isStoreApp without bypassing account gates.
+  Ship the hosted acknowledgement before testing iOS against the live service.
+
+### Brand images from assigned MCP tools
+
+Keep PNGs from jarvis_brand_resource and jarvis_brand_logo out of serialized tool
+results. Attach validated bytes only to the matching live Pi vision request.
+Check brand-image.test.ts and the brand PNG case in pi-runtime-fallback.test.ts.

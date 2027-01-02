@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   readShellOverlay,
   searchString,
@@ -95,4 +95,13 @@ describe("shellOverlaySearch", () => {
     );
     expect(shellOverlaySearch(new URLSearchParams("?routine=r_1"))).toBe("");
   });
+});
+
+it("redirects API plan deep links only in store builds", () => {
+  const params = new URLSearchParams("settings=api-plan");
+  expect(readShellOverlay(params)).toEqual({kind:"settings",section:"api-plan"});
+  vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  try {
+    expect(readShellOverlay(params)).toEqual({kind:"settings",section:"api-usage"});
+  } finally { vi.unstubAllEnvs(); }
 });

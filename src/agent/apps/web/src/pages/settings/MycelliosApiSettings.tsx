@@ -1,3 +1,4 @@
+import { isStoreApp } from "../../lib/store-app";
 import { useLingui } from "@lingui/react/macro";
 import {
   isStripeRedirect,
@@ -66,7 +67,11 @@ function SignedOut() {
   return <p role="alert" className="px-1 text-sm text-destructive">{t`The Mycellios API account is available when you sign in with your Mycellios account.`}</p>;
 }
 
-export function ApiPlanSettingsPanel({
+export function ApiPlanSettingsPanel(props: { accountId?: string; navigate?: (url: string) => void }) {
+  return isStoreApp() ? null : <WebApiPlan {...props} />;
+}
+
+function WebApiPlan({
   accountId,
   navigate = (url) => window.location.assign(url),
 }: {

@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { accountNotificationAllowed, accountNotificationSettings } from "../lib/account-notifications";
 import { useGuestMode } from "../lib/guest-mode";
 import { GuestAnswerFooter, GuestSidebarCard, GuestStarters, GuestTranscriptNotice } from "./guest/GuestNotice";
@@ -2654,7 +2655,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         ["agent-dock", t`Mico dock`],
         ["computer", t`Computer use`],
         ["updates", t`Updates`],
-      ] as const).map(([id, label]) => ({ id, label, keywords: settingsKeywords[id] })),
+      ] as const).filter(([id]) => id !== "api-plan" || !isStoreApp()).map(([id, label]) => ({ id, label, keywords: settingsKeywords[id] })),
     [t],
   );
 

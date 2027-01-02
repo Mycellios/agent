@@ -42,3 +42,29 @@ test('opaque 1024 square iOS icon',async()=>{
   const icon = await sharp('out/ios/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png').metadata();
   assert.deepEqual([icon.width,icon.height,icon.hasAlpha],[1024,1024,false]);
 });
+
+test('iOS declares the store before scripts and requires a compatible hosted client',()=>{
+  const swift = read('out/ios/ios/App/App/SceneDelegate.swift');
+  assert.match(swift,/__mycelliosStore/);
+  assert.match(swift,/injectionTime: .atDocumentStart, forMainFrameOnly: true/);
+  assert.match(swift,/dataset.storePurchases === 'hidden'/);
+  assert.match(swift,/self.fail\(webView, incompatible: true\)/);
+});
+
+test('iOS presentation check permits the consent hop and checks Agent again on return', async () => {
+  const {runInNewContext} = await import('node:vm');
+  const swift = read('out/ios/ios/App/App/SceneDelegate.swift');
+  const expression = swift.match(/let canShow = "([^"]+)"/)[1];
+  assert.match(swift, /webView\.evaluateJavaScript\(canShow\)/);
+  const allowed = (path, storePurchases) => runInNewContext(expression, {
+    location: new URL(path, 'https://www.mycellios.com'),
+    document: {documentElement: {dataset: {storePurchases}}},
+  });
+  assert.equal(allowed('/agent/app', 'hidden'), true);
+  assert.equal(allowed('/oauth/consent?authorization_id=fixture'), true);
+  assert.equal(allowed('/agent/app'), false);
+  assert.equal(allowed('/agent/app', 'hidden'), true);
+  for (const path of ['/oauth/consent/', '/oauth/consent-extra', '/account', 'https://example.org/oauth/consent', 'http://www.mycellios.com/oauth/consent']) {
+    assert.equal(allowed(path), false, path);
+  }
+});

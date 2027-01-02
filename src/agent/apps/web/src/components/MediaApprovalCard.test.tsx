@@ -198,3 +198,14 @@ it("never re-quotes a demo-video recording through the media proxy when Credits 
   await act(async () => button("Allow once").click());
   expect(onAnswer).toHaveBeenCalledTimes(1);
 });
+
+it("keeps insufficient balance protection without offering a store top-up", async () => {
+  vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  try {
+    await render(card({ availableMicrounits: 50_000 }));
+    expect(container.textContent).toContain("0.05");
+    expect(container.textContent).not.toMatch(/Add 5 Credits|payment|until you add/i);
+    expect(button("Allow once").disabled).toBe(true);
+    expect(media.mock.calls.some(([input]) => input.action === "checkout")).toBe(false);
+  } finally { vi.unstubAllEnvs(); }
+});

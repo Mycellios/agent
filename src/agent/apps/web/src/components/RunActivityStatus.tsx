@@ -1,3 +1,4 @@
+import { storeErrorText } from "../lib/store-app";
 import { useLingui } from "@lingui/react/macro";
 import type { Run, TaskCost, ThreadMessage, ThreadSnapshot } from "@mycellios/contracts";
 import { lastRunOutput, runHealth } from "@mycellios/core/run-health";
@@ -89,12 +90,12 @@ function RunActivityDiagnostics({ run, cost, tools, legacyCommands }: {
           {tool.name.replaceAll("_", " ")}
         </summary>
         <div className="space-y-1 ps-3">
-          {tool.command || tool.detail ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{tool.command ?? tool.detail}</pre> : null}
+          {tool.command || tool.detail ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{tool.command ?? storeErrorText(tool.detail ?? "")}</pre> : null}
           {tool.cwd ? <p className="break-all">{t`Working directory`}: {tool.cwd}</p> : null}
           {tool.exitCode != null ? <p>{t`Exit code`}: {tool.exitCode}</p> : null}
-          {tool.output ? <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{tool.output}</pre> : null}
+          {tool.output ? <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{storeErrorText(tool.output)}</pre> : null}
           {tool.outputTruncated ? <p>{t`Showing the last 12000 characters of output.`}</p> : null}
-          {tool.error ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-destructive">{tool.error}</pre> : null}
+          {tool.error ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-destructive">{storeErrorText(tool.error)}</pre> : null}
         </div>
       </details>
     ))}

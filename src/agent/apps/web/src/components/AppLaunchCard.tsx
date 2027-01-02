@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AppLaunch } from "@mycellios/contracts";
 import { CREDIT_MICROUNITS, VIDEO_STUDIO_APP_ID } from "@mycellios/contracts";
@@ -450,9 +451,9 @@ export function AppLaunchCard({
           </div>
           {short ? (
             <p role="status" data-testid="app-launch-short" className="text-sm text-foreground">
-              <Trans>
+              {isStoreApp() ? <><Trans>Available credits</Trans>: {balance}</> : <Trans>
                 Not enough Credits: {balance} available. The Mico waits here until you add Credits.
-              </Trans>
+              </Trans>}
             </p>
           ) : null}
           {!canLaunch ? (

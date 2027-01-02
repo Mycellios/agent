@@ -164,3 +164,10 @@ it.each([
     expect(openModels).toHaveBeenCalledOnce();
   }
 });
+
+it("hides credit purchase advice in the iOS chat and its expanded diagnostics", async () => {
+  vi.stubGlobal("__mycelliosStore", true);
+  await mount(undefined, undefined, '402: {"message":"Not enough model credits. Add credits in Billing or connect your own API key."}');
+  expect(container?.querySelector("details")?.textContent).toContain("Not enough model credits");
+  expect(container?.textContent).not.toMatch(/add credits|in billing/i);
+});

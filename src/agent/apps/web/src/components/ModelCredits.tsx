@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus } from "@mycellios/contracts";
 import {
@@ -88,6 +89,7 @@ export function CreditChoice({ status }: { status: BillingStatus }) {
     () => setError(true),
   );
   async function choose(ownKey: boolean) {
+    if (!ownKey && isStoreApp()) return;
     setPending(true);
     setError(false);
     try {
@@ -122,7 +124,7 @@ export function CreditChoice({ status }: { status: BillingStatus }) {
       <h1 className="text-3xl font-medium tracking-tight">
         <Trans>Choose your model connection</Trans>
       </h1>
-      <div className="grid gap-4 min-[480px]:grid-cols-2">
+      <div className={isStoreApp() ? "grid gap-4" : "grid gap-4 min-[480px]:grid-cols-2"}>
         <Card>
           <CardHeader>
             <h2 className="text-lg font-medium">
@@ -156,7 +158,7 @@ export function CreditChoice({ status }: { status: BillingStatus }) {
             </Button>
           </CardFooter>
         </Card>
-        <Card>
+        {!isStoreApp() && <Card>
           <CardHeader>
             <h2 className="text-lg font-medium">
               <Trans>Credits</Trans>
@@ -194,7 +196,7 @@ export function CreditChoice({ status }: { status: BillingStatus }) {
               <Trans>Continue with credits</Trans>
             </Button>
           </CardFooter>
-        </Card>
+        </Card>}
       </div>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
@@ -256,6 +258,7 @@ export function ModelCreditsSettings({
           </Button>
         </div>
         <p className="mt-2 text-3xl font-medium tabular-nums">{balance}</p>
+        {!isStoreApp() && <>
         <p className="mt-2 text-sm text-muted-foreground">
           <Trans>Adding 10 USD gives you 10 credits. Spore is a separate token.</Trans>
         </p>
@@ -275,8 +278,9 @@ export function ModelCreditsSettings({
             <Trans>Add credits</Trans>
           </Button>
         ) : null}
+        </>}
       </div>
-      {status.canManage ? (
+      {!isStoreApp() && status.canManage ? (
         <div className="rounded-xl border border-border p-5">
           <h3 className="font-medium">
             <Trans>Monthly credits</Trans>
@@ -368,7 +372,7 @@ export function ModelCreditsSettings({
           <Trans>Could not update billing</Trans>
         </p>
       ) : null}
-      <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
+      {!isStoreApp() && <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
@@ -394,7 +398,7 @@ export function ModelCreditsSettings({
             <Trans>Continue to checkout</Trans>
           </Button>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </div>
   );
 }

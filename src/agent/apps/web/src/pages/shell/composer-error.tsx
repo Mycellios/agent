@@ -1,11 +1,12 @@
+import { storeErrorText } from "../../lib/store-app";
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
-import { MISSING_MODEL_RUN_ERROR, desktopRunDiagnosticText, isModelRequiredSendError, normalizeRunError } from "@mycellios/core";
+import { MISSING_MODEL_RUN_ERROR, desktopRunDiagnosticText, isModelRequiredSendError } from "@mycellios/core";
 import { Button } from "@mycellios/ui-web/components/ui/button";
 import { Clock3, X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { translateRunError } from "../../lib/run-error";
+import { normalizeRunError, translateRunError } from "../../lib/run-error";
 import { useGuestMode } from "../../lib/guest-mode";
 
 export function ComposerError({
@@ -161,10 +162,10 @@ export function ComposerError({
             onClick={onOpenModels}
             className="text-left underline underline-offset-2 hover:text-foreground"
           >
-            {sendError}
+            {storeErrorText(sendError ?? "")}
           </button>
         ) : (
-          (sendError ?? summary ?? null)
+          (sendError == null ? summary ?? null : storeErrorText(sendError))
         )}
         {recoveryAction ? (
           <>

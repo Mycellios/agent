@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 const SETTINGS_SECTIONS = [
   "general",
   "appearance",
@@ -56,6 +57,7 @@ function isSettingsSection(value: string): value is SettingsSection {
 
 export function readShellOverlay(params: URLSearchParams): ShellOverlay {
   const section = params.get("settings");
+  if (section === "api-plan" && isStoreApp()) return { kind: "settings", section: "api-usage" };
   if (section !== null) {
     return {
       kind: "settings",
