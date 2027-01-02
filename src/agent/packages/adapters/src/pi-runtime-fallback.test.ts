@@ -234,6 +234,64 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+it("sends the full assigned brand PNG only to the vision model", async () => {
+  const { default: sharp } = await import("sharp");
+  const { randomBytes } = await import("node:crypto");
+  const { McpConnector } = await import("./mcp-connector.js");
+  const { McpSession } = await import("./mcp-transport.js");
+  const data = (await sharp(randomBytes(128 * 128 * 3), {
+    raw: { width: 128, height: 128, channels: 3 },
+  }).png().toBuffer()).toString("base64");
+  expect(data.length).toBeGreaterThan(12_000);
+  const input = request();
+  const toolName = "jarvis_brand_resource";
+  input.tools = [{ ...input.tools[0]!, name: toolName, readOnly: true }];
+  const server = {
+    id: "brands", transport: "streamable_http", revision: 1,
+    endpoint: "https://brands.invalid/mcp",
+  };
+  const context = {
+    operationId: "run", traceId: "run", spaceId: "space", userId: "user", botId: "bot",
+    signal: new AbortController().signal,
+  };
+  const assignment = { ...context, server, serverId: server.id, allowedTools: [toolName] };
+  const connector = new McpConnector({
+    botMcpServer: { findFirst: async () => assignment },
+  } as never, {} as never);
+  vi.spyOn(McpSession.prototype, "connectRemote").mockResolvedValue({
+    transport: "streamable-http", usedFallback: false,
+  });
+  const image = { type: "image" as const, mimeType: "image/png", data };
+  vi.spyOn(McpSession.prototype, "callTool").mockResolvedValue({ content: [image] });
+  const audit: unknown[] = [];
+  input.executeTool = async (tool, args) => {
+    for await (const event of connector.execute({
+      tool, args, executionId: "read", route: { connectorId: "mcp", resourceId: server.id, toolName },
+    }, context)) {
+      audit.push(event);
+      if (event.type === "result") return event.data;
+      if (event.type === "error") throw Error(event.message);
+    }
+    throw Error("Missing result");
+  };
+  providerState.stream.mockImplementationOnce(() => stream(primary, message(primary, [
+    { type: "toolCall", id: "read", name: toolName, arguments: { value: "logo" } },
+  ], "toolUse"), true)).mockImplementationOnce(() =>
+    stream(primary, message(primary, [{ type: "text", text: "Done" }], "stop")),
+  );
+  try {
+    const events = await run(input);
+    const sent = providerState.stream.mock.calls.at(-1)![1] as Context;
+    expect(countContextImages(sent)).toBe(1);
+    expect(providerState.stream.mock.calls.at(-1)![2]?.cacheRetention).toBe("none");
+    const result = sent.messages.find((m) => m.role === "toolResult");
+    expect(result?.content.some((part) => part.type === "image" && part.data === data)).toBe(true);
+    expect(JSON.stringify([audit, events, providerState.agent?.state.messages]).includes(data.slice(0, 40))).toBe(false);
+  } finally {
+    await connector.close();
+  }
+});
+
 it("checks a partial terminal answer without tools and resumes the same Pi turn once", async () => {
   const input = request();
   input.finishCheck = "interactive";

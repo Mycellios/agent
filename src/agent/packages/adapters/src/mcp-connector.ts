@@ -1,3 +1,4 @@
+import { projectBrandImage } from "./brand-image.js";
 import { centinelaAdvisory, centinelaAdvisoryEndpointSha256 } from "./centinela-review.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { scriptDeliveryText } from "@mycellios/core";
@@ -1025,7 +1026,7 @@ export class McpConnector implements ConnectorProvider {
         else yield { type: "result", data: projected };
         return;
       }
-      yield { type: "result", data };
+      yield { type: "result", data: await projectBrandImage(toolName, data) };
     } catch (error) {
       // A thrown call means the transport or auth broke; drop the session so the next call reconnects.
       const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
