@@ -3,6 +3,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import type { AgentRunModel, AgentRuntime, AgentToolExecutionResult } from "@mycellios/adapter-kit";
 import { createPreBoatProvider, type PreBoatBinding } from "@mycellios/adapters/boat-pre-budget";
 import { z } from "zod";
+import { ataulaControls, verifyAtaulaDecision } from "../../../scripts/centinela-pre-controls.mjs";
 import type { CentinelaPreHost } from "./centinela-pre.js";
 
 type Grant = CentinelaPreHost["grant"];
@@ -27,21 +28,17 @@ const taskSchema = z.strictObject({
   issuedAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
 });
-const ataulaDecision = z
-  .strictObject({
-    challenge: hash,
-    verdict: z.enum(["passed", "failed"]),
-    themes: z.array(z.string().min(1).max(40).regex(/\S/)).min(1).max(12),
-    controls: z.strictObject({
-      health: z.boolean(),
-      readiness: z.boolean(),
-      revision: z.boolean(),
-    }),
-    note: z.string().min(1).max(800).regex(/\S/),
-  })
-  .refine(
-    ({ verdict, controls }) => verdict === "failed" || Object.values(controls).every(Boolean),
-  );
+const ataulaDecision = z.strictObject({
+  challenge: hash,
+  verdict: z.enum(["passed", "failed"]),
+  themes: z.array(z.string().min(1).max(40).regex(/\S/)).min(1).max(12),
+  controls: z.strictObject({
+    health: z.boolean(),
+    readiness: z.boolean(),
+    revision: z.boolean(),
+  }),
+  note: z.string().min(1).max(800).regex(/\S/),
+});
 
 function ataulaPrompt({ qaRunId, challenge }: Grant) {
   return [
@@ -52,7 +49,7 @@ function ataulaPrompt({ qaRunId, challenge }: Grant) {
     "El servidor ya coteja author con la asignación firmada. La autoría no es un control tuyo: no exijas pruebas de ella.",
     "health: /api/v1/health tiene status passed y httpStatus 200.",
     "readiness: /api/v1/ready tiene status passed y httpStatus 200. Las pruebas no detallan sus dependencias, como la base de datos: no exijas ese detalle.",
-    "revision: ambos observedRevision coinciden exactamente con sha de la candidata, no con baseSha.",
+    "revision: ambos observedRevision coinciden exactamente con sha de la candidata, no con baseSha. Evalúa este control independientemente del estado HTTP.",
     "Si falta una prueba o contradice el control, márcalo false. Usa verdict passed si health, readiness y revision son true. Si algún control es false, verdict debe ser failed.",
     "Devuelve solo un objeto JSON sin datos privados, con estos cinco campos obligatorios:",
     "challenge (copia el valor exacto), verdict (passed o failed), controls (objeto con los tres booleanos),",
@@ -228,6 +225,7 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
       sandboxId = (await machine.start(signal)).sandboxId;
       await active(signal);
       let answer: string | undefined;
+      let expected: ReturnType<typeof ataulaControls> | undefined;
       let requested = 0;
       let measured = 0;
       z.strictObject({ sandboxId: z.literal(sandboxId), passed: z.literal(true) }).parse(
@@ -277,6 +275,10 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
             await active(signal);
             const value = await tools.jarvis_qa_assignment(args);
             await active(signal);
+            if (ataula) {
+              if (expected || args.captureIndex !== undefined) throw new Error();
+              expected = ataulaControls(value);
+            }
             const item =
               args.captureIndex === undefined
                 ? { type: "text" as const, text: JSON.stringify(value) }
@@ -329,8 +331,8 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
         }
       }
       if (!measured || measured !== requested || !answer) throw new Error();
-      if (ataula && ataulaDecision.parse(JSON.parse(answer)).challenge !== g.challenge)
-        throw new Error();
+      if (ataula)
+        verifyAtaulaDecision(ataulaDecision.parse(JSON.parse(answer)), g.challenge, expected);
       return { reviewer, runId, conversationId, answer };
     },
     async revokeAndStop(_, runId, signal) {

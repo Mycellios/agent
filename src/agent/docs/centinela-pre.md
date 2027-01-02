@@ -6,7 +6,7 @@ El operador de PRE puede integrar `listenCentinelaPre(host, port, cert, key)` en
 
 Desde la raíz instalada de Agent, el lanzador puede ejecutar `scripts/centinela-pre-review` bajo un UID dedicado de Linux. No hay unidad instalada. Este modo admite la asignación firmada de API sin capturas. El cliente web exige una lectura por imagen y queda fuera de este modo.
 
-Para la aplicación firmada `ataula-api`, Pi recibe una sola herramienta con dos argumentos obligatorios, `qaRunId` y `challenge`. Debe consultar la asignación una vez. La respuesta conserva el reto exacto y declara `health`, `readiness` y `revision` como booleanos. Agent rechaza un dictamen `passed` si algún control es falso. No corrige las llamadas ni las respuestas del modelo.
+Para la aplicación firmada `ataula-api`, Pi recibe una sola herramienta con dos argumentos obligatorios, `qaRunId` y `challenge`. Debe consultar la asignación una vez. La respuesta conserva el reto exacto y declara `health`, `readiness` y `revision` como booleanos. El servicio del modelo y el ejecutor contrastan los tres controles con las pruebas. Exigen una comprobación por ruta y cotejan ambas revisiones con la candidata independientemente del estado HTTP. Rechazan cualquier discrepancia y todo dictamen `passed` con algún control falso. Un dictamen `failed` nunca se convierte en `passed`. No corrige las llamadas ni las respuestas del modelo.
 
 Las instrucciones solo piden juzgar lo que las pruebas muestran. El servidor coteja el autor con la asignación firmada, así que el modelo no exige pruebas de autoría. `readiness` se decide con el resultado de `/api/v1/ready`, sin acreditar el estado de sus dependencias, como la base de datos. La nota indica lo que no se pudo comprobar.
 
