@@ -1,3 +1,4 @@
+import { storeErrorText } from "../../lib/store-app";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, InboxTask } from "@mycellios/contracts";
@@ -486,7 +487,7 @@ export function TasksWorkspace({
                 </p>
               ) : state.error ? (
                 <p role="alert" className="rk-task-load-error">
-                  {state.error}
+                  {storeErrorText(state.error)}
                 </p>
               ) : state.available === null ? (
                 <LoadingSkeleton label={t`Loading tasks…`} className="py-4" />

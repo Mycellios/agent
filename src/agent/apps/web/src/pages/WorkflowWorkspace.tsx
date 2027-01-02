@@ -464,7 +464,7 @@ export function WorkflowWorkspace({
                           key={id}
                           summary={draft.graph.nodes.find((node) => node.id === id)?.title || id}
                         >
-                          <p className="whitespace-pre-wrap break-words py-2">{step.output}</p>
+                          <p className="whitespace-pre-wrap break-words py-2">{storeErrorText(step.output ?? "")}</p>
                         </Disclosure>
                       ))}
                   </div>

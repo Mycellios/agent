@@ -1,3 +1,4 @@
+import { storeErrorText } from "../../lib/store-app";
 import { useLingui } from "@lingui/react/macro";
 import {
   type Bot,
@@ -613,14 +614,14 @@ export function WorkflowCanvas({
                 {step ? (
                   <div
                     className="absolute bottom-3 left-3 right-3 truncate text-xs"
-                    title={step.output || step.error}
+                    title={storeErrorText(step.output || step.error || "")}
                   >
                     {step.status === "completed"
                       ? t`Completed`
                       : step.status === "running"
                         ? t`Running`
                         : t`Stopped`}
-                    {step.output ? ` · ${step.output}` : ""}
+                    {step.output ? ` · ${storeErrorText(step.output)}` : ""}
                   </div>
                 ) : null}
                 {isWorkflowStep(item) && item.kind !== "output" ? (
