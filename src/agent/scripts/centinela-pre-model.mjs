@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
+import { ataulaControls, verifyAtaulaDecision } from "./centinela-pre-controls.mjs";
+
 const model = "centinela-qa";
 const url = "https://omniroute.nodecodex.io/v1/chat/completions";
 const socket = "/run/qa-omniroute-pre/model.sock";
@@ -152,6 +154,7 @@ async function review(req, res, key, upstream, assignments) {
   spend(assignments, turn);
   const { body, challenge, shown } = turn;
   const decision = turn.replay !== undefined;
+  const expected = decision ? ataulaControls(JSON.parse(body.messages[3].content)) : undefined;
   let issued;
   const stop = new AbortController();
   res.once("close", () => stop.abort());
@@ -193,6 +196,7 @@ async function review(req, res, key, upstream, assignments) {
   if (typeof content === "string" && content !== "") delta.content = content;
   if (decision) {
     assert(choice.finish_reason === "stop" && !calls?.length && delta.content);
+    verifyAtaulaDecision(JSON.parse(delta.content), challenge, expected);
   } else {
     assert(choice.finish_reason === "tool_calls" && calls?.length === 1);
     const [call] = calls;

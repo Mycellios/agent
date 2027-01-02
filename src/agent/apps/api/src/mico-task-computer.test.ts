@@ -378,12 +378,12 @@ it("cancels an active turn and bounds a stalled private revocation without relea
 function apiAnswer(challenge: string, mode: string) {
   return JSON.stringify({
     challenge,
-    verdict: mode === "negative" ? "failed" : "passed",
+    verdict: ["negative", "contradiction", "cautious"].includes(mode) ? "failed" : "passed",
     themes: mode === "bad-themes" ? "API" : ["API"],
     controls: {
       health: mode !== "bad-health",
       readiness: mode !== "bad-readiness",
-      revision: mode !== "bad-revision" && mode !== "negative",
+      revision: !["bad-revision", "negative", "contradiction"].includes(mode),
     },
     note: "Synthetic PRE review",
   });
@@ -512,7 +512,7 @@ async function nativeFixture(reportCost = true, mode = "confirmed") {
                 status: "passed",
                 viewport: null,
                 httpStatus: 200,
-                observedRevision: sha,
+                observedRevision: mode === "negative" && p === "health" ? baseSha : sha,
               })),
             }),
           },
@@ -574,6 +574,8 @@ it("requires the independent PRE authority and a genuine shared lease before nat
 const deliveryModes = [
   "confirmed",
   "negative",
+  "contradiction",
+  "cautious",
   "bad-health",
   "bad-readiness",
   "bad-revision",
@@ -681,7 +683,7 @@ it.each(deliveryModes)(
         text: "trigger",
       });
       const path = `deliveries/${id}`;
-      if (mode !== "confirmed" && mode !== "negative") {
+      if (!["confirmed", "negative", "cautious"].includes(mode)) {
         await closed;
         await expect(request(path)).rejects.toThrow();
         expect(services.call).toHaveBeenCalledTimes(2);

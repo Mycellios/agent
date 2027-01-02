@@ -5194,7 +5194,9 @@ Do not send private evidence or keys to Boat. Check mico-task-computer.test.ts
 on Linux with util-linux flock. See docs/centinela-pre.md for the host contract.
 Use nativePreHost only with an independent authority and the private Pi runtime.
 For signed ataula-api assignments, offer only qaRunId and challenge. Reject a
-passed verdict unless health, readiness and revision are all true. Preserve the
+passed verdict unless health, readiness and revision are all true. Check both
+verdicts against the same evidence in the socket and executor. Compare both
+observed revisions independently of HTTP status. Preserve the
 original answer. Keep captureIndex for web reviews only.
 Review instructions may demand only what the supplied evidence can show. Keep
 authorship checks in the server and do not ask the model to prove database state.

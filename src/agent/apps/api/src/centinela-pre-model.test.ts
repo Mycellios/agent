@@ -27,13 +27,25 @@ const ask = {
     { role: "user", content: "u" },
   ] as object[],
 };
+const sha = "b".repeat(40);
+const checks = ["ready", "health"].map((path) => ({
+  name: `health /api/v1/${path}`,
+  kind: "health",
+  status: "passed",
+  httpStatus: 200,
+  observedRevision: sha,
+  viewport: null,
+}));
+const evidence = { app: "ataula-api", sha, checks };
+const controls = { health: true, readiness: true, revision: true };
+const decision = { challenge, controls, verdict: "passed", themes: ["API"], note: "OK" };
 const decide = {
   ...ask,
   tool_choice: "none",
   messages: [
     ...ask.messages,
     { role: "assistant", content: null, tool_calls: [call] },
-    { role: "tool", tool_call_id: "call_1", content: "{}" },
+    { role: "tool", tool_call_id: "call_1", content: JSON.stringify(evidence) },
   ],
 };
 
@@ -48,7 +60,7 @@ const completion = (message: object, finish: string, extra: object = {}) => ({
   ...extra,
 });
 const asked = completion({ content: "", tool_calls: [call] }, "tool_calls");
-const decided = completion({ content: "{}" }, "stop");
+const decided = completion({ content: JSON.stringify(decision) }, "stop");
 
 const stops: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -58,11 +70,28 @@ afterEach(async () => {
 // Behaves like OmniRoute: a stream opens before the cost is known and reports zero; a whole
 // answer reports the list price estimate, also for the subscription.
 async function service(
-  options: { headers?: Record<string, string | null>; body?: object | string } = {},
+  options: {
+    headers?: Record<string, string | null>;
+    body?: object | string;
+    decisionText?: string;
+  } = {},
 ) {
   const upstream = vi.fn<typeof fetch>(async (_, init) => {
     const q = JSON.parse(String(init?.body));
-    const answer = q.tool_choice === "none" ? decided : asked;
+    const answer =
+      q.tool_choice === "none"
+        ? completion(
+            {
+              content:
+                options.decisionText ??
+                JSON.stringify({
+                  ...decision,
+                  challenge: q.tools[0].function.parameters.properties.challenge.const,
+                }),
+            },
+            "stop",
+          )
+        : asked;
     const body = options.body ?? answer;
     const headers = new Headers({
       "content-type": q.stream ? "text/event-stream" : "application/json",
@@ -111,7 +140,7 @@ it("serves both turns over the socket and declares no metered cost", async () =>
   expect(first[0].choices[0].delta.tool_calls).toEqual([{ index: 0, ...call }]);
   expect(first.at(-1).choices[0].finish_reason).toBe("tool_calls");
   const second = await send(decide);
-  expect(second[0].choices[0].delta.content).toBe("{}");
+  expect(second[0].choices[0].delta.content).toBe(JSON.stringify(decision));
   for (const events of [first, second]) {
     expect(events.map((e) => e.model)).toEqual(["gpt-6-luna", "gpt-6-luna"]);
     expect(events.at(-1).usage).toEqual({ ...usage, cost: 0 });
@@ -283,4 +312,44 @@ it("drops duplicated keys from the replayed tool arguments", async () => {
   ).rejects.toThrow();
   expect(String(other.upstream.mock.calls[1]![1]?.body)).not.toContain("hidden");
   expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("keeps revision independent of HTTP 503 (revision %s)", async (revision) => {
+  const decisionText = JSON.stringify({
+    ...decision,
+    verdict: "failed",
+    controls: { health: false, readiness: true, revision },
+    note: "HTTP 503",
+  });
+  const { send } = await service({ decisionText });
+  await send(ask);
+  const content = JSON.stringify({
+    ...evidence,
+    checks: [checks[0], { ...checks[1], status: "failed", httpStatus: 503 }],
+  });
+  const result = send({
+    ...decide,
+    messages: [...decide.messages.slice(0, 3), { ...decide.messages[3], content }],
+  });
+  if (revision) expect((await result)[0].choices[0].delta.content).toBe(decisionText);
+  else await expect(result).rejects.toThrow();
+});
+
+it.each([
+  ["duplicate endpoint", [checks[0], checks[0]]],
+  ["missing endpoint", [checks[1]]],
+  ["wrong revision", [checks[0], { ...checks[1], observedRevision: "c".repeat(40) }]],
+  ["missing revision", [checks[0], { ...checks[1], observedRevision: undefined }]],
+  ["failed status", [{ ...checks[0], status: "failed" }, checks[1]]],
+  ["unexpected HTTP status", [checks[0], { ...checks[1], httpStatus: 503 }]],
+])("rejects a positive decision with %s", async (_, supplied) => {
+  const { send } = await service();
+  await send(ask);
+  const content = JSON.stringify({ ...evidence, checks: supplied });
+  await expect(
+    send({
+      ...decide,
+      messages: [...decide.messages.slice(0, 3), { ...decide.messages[3], content }],
+    }),
+  ).rejects.toThrow();
 });
