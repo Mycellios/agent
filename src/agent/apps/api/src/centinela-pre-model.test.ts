@@ -255,3 +255,32 @@ it("forwards only the message fields it checks", async () => {
   for (const [, init] of upstream.mock.calls)
     expect(String(init?.body)).not.toMatch(/function_call|"extra"|"name":"y"/);
 });
+
+it("drops duplicated keys from the replayed tool arguments", async () => {
+  const { send, upstream } = await service();
+  const [system, user, assistant, result] = decide.messages;
+  await send(ask);
+  const repeated = { ...call, function: { ...tool, arguments: '{"a":"hidden","a":1}' } };
+  await expect(
+    send({
+      ...decide,
+      messages: [system, user, { ...assistant, tool_calls: [repeated] }, result] as object[],
+    }),
+  ).rejects.toThrow();
+  const other = await service({
+    body: completion(
+      { content: "", tool_calls: [{ ...call, function: { ...tool, arguments: '{"a":1}' } }] },
+      "tool_calls",
+    ),
+  });
+  await other.send(ask);
+  // This double answers with a tool call again, so only what was forwarded matters.
+  await expect(
+    other.send({
+      ...decide,
+      messages: [system, user, { ...assistant, tool_calls: [repeated] }, result] as object[],
+    }),
+  ).rejects.toThrow();
+  expect(String(other.upstream.mock.calls[1]![1]?.body)).not.toContain("hidden");
+  expect(upstream).toHaveBeenCalledTimes(1);
+});

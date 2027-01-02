@@ -122,7 +122,8 @@ function modelRequest(q) {
         {
           id: call.id,
           type: "function",
-          function: { name: tool, arguments: call.function.arguments },
+          // Written again from the compared value: a duplicated key cannot carry anything else.
+          function: { name: tool, arguments: JSON.stringify(replayed.arguments) },
         },
       ],
     },
