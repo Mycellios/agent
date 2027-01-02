@@ -1,10 +1,11 @@
+import { isStoreApp } from "../../lib/store-app";
 import { LiveCall, type CallLine } from "./LiveCall";
 import { desktopBridge } from "../../lib/desktop";
 import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
 import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
 import type { DesktopVoiceOverlayState, GroupMember, LocalVoiceStatus } from "@mycellios/contracts";
 import { useLingui } from "@lingui/react/macro";
-import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normalizeRunError, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
+import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { LiquidDrop } from "./LiquidDrop";
 import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
@@ -22,7 +23,7 @@ import { clearLiveVoiceCall, setLiveVoiceCall } from "../../lib/live-voice-call"
 import { registerContinuousVoiceCloser } from "../../lib/continuous-voice-owner";
 import { endCall, finishAfterCallWrites, type ManagedPickup, trackLiveWrite } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
-import { translateRunError } from "../../lib/run-error";
+import { normalizeRunError, translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "../../lib/live-transcription";
 import {
@@ -315,7 +316,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     if (/microphone/i.test(message)) return t`Could not use the microphone.`;
     if (/not enabled on this server/i.test(message)) return t`Live voice is not available on this server.`;
     if (/OpenAI voice key/i.test(message)) return t`Live voice needs an OpenAI voice key in Voice settings.`;
-    if (/Not enough Credits/i.test(message)) return t`Not enough Credits for live voice. Add Credits in Billing.`;
+    if (/Not enough Credits/i.test(message)) return isStoreApp() ? t`You do not have enough Mycellios credits for this reply.` : t`Not enough Credits for live voice. Add Credits in Billing.`;
     return t`Live voice could not connect.`;
   }
   async function startLive() {

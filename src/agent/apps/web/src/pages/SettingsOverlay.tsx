@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import "./settings/settings-dialog.css";
 import "./settings/settings.css";
 import { useLingui } from "@lingui/react/macro";
@@ -257,6 +258,7 @@ export function SettingsOverlay({
   const showUpdates = true;
   // Keep unavailable device/developer sections out; Billing explains disabled payments in place.
   const section: SettingsSection =
+    (requestedSection === "api-plan" && isStoreApp()) ||
     (requestedSection === "logs" && !developerMode) ||
     (requestedSection === "computer" && !showComputer) ||
     (requestedSection === "updates" && !showUpdates) ||
@@ -360,7 +362,7 @@ export function SettingsOverlay({
       label: t`API`,
       items: [
         { id: "api-keys", label: t`API keys`, icon: KeyRound },
-        { id: "api-plan", label: t`API subscription`, icon: Receipt },
+        ...(isStoreApp() ? [] : [{ id: "api-plan" as const, label: t`API subscription`, icon: Receipt }]),
         { id: "api-usage", label: t`API usage`, icon: ChartColumn },
       ],
     },

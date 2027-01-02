@@ -170,3 +170,13 @@ it("rechecks the server after an uncertain write without repeating the grant", a
   expect(button(div, "Revoke access")).toBeTruthy();
   expect(rpc.setVastConsent).toHaveBeenCalledTimes(1);
 });
+
+it("does not request plans or show checkout when opened directly on iOS store", async () => {
+  vi.stubGlobal("__mycelliosStore", true);
+  try {
+    const div = await render(<ApiPlanSettingsPanel accountId="owner" />);
+    expect(div.textContent).toBe("");
+    expect(rpc.plan).not.toHaveBeenCalled();
+    expect(rpc.checkout).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

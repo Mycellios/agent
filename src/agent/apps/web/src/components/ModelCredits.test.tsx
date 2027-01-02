@@ -15,7 +15,7 @@ vi.mock("@mycellios/ui-web", () => {
   const Wrapper = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return Object.fromEntries(["Button", "Card", "CardContent", "CardFooter", "CardHeader", "Dialog", "DialogContent", "DialogDescription", "DialogHeader", "DialogTitle", "Select", "SelectContent", "SelectGroup", "SelectItem", "SelectTrigger", "SelectValue", "Separator"].map(name => [name, Wrapper]));
 });
-import { ModelCreditsSettings } from "./ModelCredits";
+import { CreditChoice, ModelCreditsSettings } from "./ModelCredits";
 
 it.each([[10, "10.00"], [0.954188, "0.954188"]])("displays paid balance %s as credits with its original precision", async (balanceUsd, expected) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -33,5 +33,27 @@ it.each([[10, "10.00"], [0.954188, "0.954188"]])("displays paid balance %s as cr
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it.each(["ios", "android"])("keeps the balance and BYOK without purchases on %s", async platform => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  if (platform === "ios") vi.stubGlobal("__mycelliosStore", true);
+  else vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    const status = { balanceUsd: 0.122222, canManage: true, creditPurchasesEnabled: true,
+      funding: "credits", state: "active", monthlyAmountCents: 500 } as BillingStatus;
+    await act(async () => root.render(<ModelCreditsSettings status={status} refresh={async () => {}} />));
+    expect(host.textContent).toContain("0.122222");
+    expect(host.textContent).not.toMatch(/Add credits|Monthly credits|Manage billing|checkout|USD/);
+    await act(async () => root.render(<CreditChoice status={status} />));
+    expect(host.textContent).toContain("Connect my own");
+    expect(host.textContent).not.toMatch(/Continue with credits|Top up|monthly model credits/);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   }
 });

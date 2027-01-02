@@ -127,3 +127,31 @@ it("quotes a text evaluation with a separate state and displays an honest refusa
  await click("Ver precio");expect(JSON.parse(call.mock.calls.at(-1)![0].payload)).toMatchObject({state:"The service is down",prompt:"Is it urgent?"});
  await click("Crear y usar créditos");expect(node.textContent).toContain("El modelo no ha podido evaluar este texto");
 });
+
+it("keeps the studio catalog without the recharge link in store builds",async()=>{
+ vi.stubEnv("VITE_STORE_PACKAGE","android");
+ try {
+  call.mockResolvedValue({viewer:"alice",data:[{id:"mycellios/media/image",name:"Image",modality:"image",voices:[],durations:[],maximumCreditsMicrounits:1040000}]});
+  await mount();
+  expect(node.textContent).toContain("Ver precio");
+  expect(node.querySelector(".studio-ia-topup")).toBeNull();
+  expect(call.mock.calls.map(([v])=>v.action)).toEqual(["models"]);
+ } finally { vi.unstubAllEnvs(); }
+});
+
+it("does not suggest a recharge when the store balance is insufficient", async () => {
+  vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  try {
+    call.mockImplementation(async input => {
+      if (input.action === "models") return imageCatalog;
+      if (input.action === "quote") return {maximumMicrounits:1040000,token:"signed-quote"};
+      return {status:"not_submitted",code:"insufficient_contribution_credits"};
+    });
+    await mount();
+    await enterPrompt("A tree");
+    await click("Ver precio");
+    await click("Crear y usar créditos");
+    expect(node.textContent).toContain("No tienes créditos suficientes.");
+    expect(node.textContent).not.toMatch(/recarga/i);
+  } finally { vi.unstubAllEnvs(); }
+});

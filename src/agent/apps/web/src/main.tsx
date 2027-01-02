@@ -10,6 +10,7 @@ import { installActionSounds } from "./lib/reply-sound";
 import "./lib/i18n";
 import { applyGeneralPreferences, subscribeGeneralPreferences } from "./lib/general-preferences";
 import { installAndroidHost, isAndroidHost } from "./lib/android-host";
+import { isStoreApp } from "./lib/store-app";
 import "./monitoring-bootstrap";
 import "./lib/native-pc-bootstrap";
 import { Toaster, TooltipProvider } from "@mycellios/ui-web";
@@ -50,6 +51,7 @@ import.meta.hot?.dispose(removePreloadRecovery);
 const removeFocusInput = installFocusInput();
 import.meta.hot?.dispose(removeFocusInput);
 installAndroidHost();
+if (isStoreApp()) document.documentElement.dataset.storePurchases = "hidden";
 const packagedStore = import.meta.env.VITE_STORE_PACKAGE === "android";
 if (!packagedStore && !isAndroidHost()) { clientUpdates().install(); registerServiceWorker(); }
 applyUiDirection(resolveUiLocale());

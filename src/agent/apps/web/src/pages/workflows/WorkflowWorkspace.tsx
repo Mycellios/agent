@@ -1,3 +1,4 @@
+import { storeErrorText } from "../../lib/store-app";
 import { useLingui } from "@lingui/react/macro";
 import { parseWorkflowFile, workflowBindingsNeeded, WORKFLOW_FILE_MAX_BYTES, type Bot, type WorkflowGraph, type WorkflowRestartRequest } from "@mycellios/contracts";
 import {
@@ -358,7 +359,7 @@ export function WorkflowWorkspace({
       ) : null}
       {state.error || state.historyError ? (
         <p role="alert" className="border-b border-border px-4 py-2 text-xs text-destructive">
-          {state.error ||
+          {(state.error && storeErrorText(state.error)) ||
             t`Execution status unavailable. Running is disabled until the connection returns.`}
         </p>
       ) : null}
@@ -420,7 +421,7 @@ export function WorkflowWorkspace({
                   <span>
                     {t`Version`} {run.version}
                   </span>
-                  {run.error ? <span className="text-destructive">{run.error}</span> : null}
+                  {run.error ? <span className="text-destructive">{storeErrorText(run.error)}</span> : null}
                   {run.version === doc.version && !doc.dirty ? (
                     <Button size="xs" variant="ghost" aria-pressed={shownRun?.id === run.id} onClick={() => setShownRunId(run.id)}>
                       {t({ id: "workflow.history.steps", message: "Show steps" })}
@@ -433,7 +434,7 @@ export function WorkflowWorkspace({
       ) : null}
       {state.execution?.error ? (
         <p role="alert" className="border-b border-border px-4 py-2 text-xs text-destructive">
-          {state.execution.error}
+          {storeErrorText(state.execution.error)}
         </p>
       ) : null}
       {state.pendingRestart ? (

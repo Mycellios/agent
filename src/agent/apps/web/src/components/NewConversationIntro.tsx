@@ -1,8 +1,7 @@
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
-import { normalizeRunError } from "@mycellios/core";
 import type { ReactNode } from "react";
-import { translateRunError } from "../lib/run-error";
+import { normalizeRunError, translateRunError } from "../lib/run-error";
 import { TranscriptEmptyAvatar } from "../pages/shell/transcript-empty-avatar";
 
 /** The empty view of a draft tab: nothing exists yet, and the main chat is left alone. */

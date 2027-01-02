@@ -1,7 +1,7 @@
 # Mycellios store previews
 
 This isolated Capacitor project uses the package identifier `com.mycellios.store` on both platforms.
-Confirm it in both developer accounts before registration. It can coexist with the direct
+This is the confirmed identifier for both stores. It can coexist with the direct
 Android download and Expo preview. It does not inherit their credentials, sessions, passkeys,
 push notifications, biometric lock or microphone bridge.
 
@@ -35,6 +35,11 @@ downloads and external links are unavailable in this preview and may give no fee
 The iOS system picker can offer photo or video capture on explicit selection. WebRTC
 camera and microphone requests remain denied. Check both flows on hardware.
 
+Store builds keep existing balances, model use and spending approvals. They hide
+top-ups, plan purchases and Stripe portals. The hosted Agent release with support
+for the iOS store flag must be live before testing sign-in. An older hosted page
+leaves the local retry screen visible. The flag never grants account access.
+
 ## Distribution gates
 
 - Only the debug APK is immediately installable for local QA. It is debuggable.
@@ -52,8 +57,7 @@ camera and microphone requests remain denied. Check both flows on hardware.
   by email with Turnstile, stream a reply, relaunch and sign out. Verify the session
   is cleared and external navigation is denied. Check startup timing, safe areas,
   accessibility, and upgrades. Do not claim Google OAuth or passkey support.
-- Before distribution, review all purchase prompts and disable web checkout entry
-  points or implement approved billing. Blocking navigation alone does not qualify them.
+- Before distribution, verify the hidden purchase controls on both platforms. Blocking navigation alone does not qualify them.
   Confirm account deletion, AI disclosure and reporting, retention, privacy labels,
   SDK manifests and export compliance with the operator. Check the privacy policy
   at https://www.mycellios.com/privacy and supply review access and real screenshots.

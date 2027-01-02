@@ -1,3 +1,4 @@
+import { isStoreApp, storeErrorText } from "./store-app";
 import { t } from "@lingui/core/macro";
 import { isNetworkVoiceErrorCode, isVoiceAccountErrorCode } from "@mycellios/contracts";
 import type { CredentialField } from "@mycellios/core";
@@ -19,7 +20,7 @@ const MANAGED_REFUSAL_ERRORS: Record<string, () => string> = {
   "This free model is busy right now. Try again in a few minutes or choose another model.": () =>
     t`This free model is busy right now. Try again in a few minutes or choose another model.`,
   "You do not have enough Credits for this request. Add Credits or choose the free model.": () =>
-    t`You do not have enough Credits for this request. Add Credits or choose the free model.`,
+    isStoreApp() ? t`You do not have enough Mycellios credits for this reply.` : t`You do not have enough Credits for this request. Add Credits or choose the free model.`,
   "This request would cost more Credits than the limit you set for it. Choose another model or raise the limit.": () =>
     t`This request would cost more Credits than the limit you set for it. Choose another model or raise the limit.`,
   "Another Mycellios request is still running on this account. Wait for it to finish, then try again.": () =>
@@ -47,7 +48,7 @@ export function errorText(error: unknown, fallback = t`Something went wrong. Try
     return t`Mycellios is not answering right now, usually for a minute while it updates. Nothing was changed. Try again shortly.`;
   if (message === "Mycellios models are temporarily unavailable. Try again.")
     return t`Mycellios models are not available right now. Try again shortly.`;
-  return (
+  return storeErrorText(
     voiceAccountErrorText(error) ??
     userErrorMessage(error, {
       fallback,

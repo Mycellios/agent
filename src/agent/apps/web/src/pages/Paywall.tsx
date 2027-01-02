@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
@@ -14,7 +15,7 @@ export function PaywallPage({ status }: { status: BillingStatus }) {
   return status.funding !== undefined ? (
     <CreditChoice status={status} />
   ) : (
-    <LegacyPaywallPage status={status} />
+    <LegacyPaywallPage status={isStoreApp() ? { ...status, canManage: false } : status} />
   );
 }
 

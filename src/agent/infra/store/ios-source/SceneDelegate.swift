@@ -55,6 +55,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
 
         // A fresh configuration has no Capacitor scripts, message handlers or URL scheme handlers.
         let configuration = WKWebViewConfiguration()
+        // Presentation flag only. No message handler, credentials or native capabilities.
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "Object.defineProperty(window, '__mycelliosStore', {value: true})",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.websiteDataStore = .default()
         configuration.suppressesIncrementalRendering = false
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -115,12 +119,31 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard webView === remote else { return }
+        webView.isHidden = true
+        local?.isHidden = false
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === remote, trusted(webView.url) else { return }
-        deadline?.cancel()
-        deadline = nil
-        local?.isHidden = true
-        webView.isHidden = false
+        // Older hosted clients still expose checkout. Keep the local page until
+        // the loaded client confirms it has applied the store presentation.
+        // The exact OAuth consent document is a separate first-party login bundle.
+        // Recheck the current origin in case navigation changed after didFinish.
+        let canShow = "location.origin === 'https://www.mycellios.com' && (location.pathname === '/oauth/consent' || document.documentElement.dataset.storePurchases === 'hidden')"
+        webView.evaluateJavaScript(canShow) {
+            [weak self, weak webView] result, _ in
+            guard let self, let webView, self.remote === webView, !webView.isLoading else { return }
+            guard result as? Bool == true else {
+                self.fail(webView, incompatible: true)
+                return
+            }
+            self.deadline?.cancel()
+            self.deadline = nil
+            self.local?.isHidden = true
+            webView.isHidden = false
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -135,11 +158,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
         fail(webView)
     }
 
-    private func fail(_ webView: WKWebView) {
+    private func fail(_ webView: WKWebView, incompatible: Bool = false) {
         guard webView === remote else { return }
         discardRemote()
         local?.isHidden = false
-        local?.evaluateJavaScript("window.showConnectionError()")
+        local?.evaluateJavaScript(incompatible ? "window.showConnectionError(true)" : "window.showConnectionError()")
     }
 
     private func discardRemote() {
