@@ -7,6 +7,7 @@ import { chmodSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const model = "centinela-qa";
 const url = "https://omniroute.nodecodex.io/v1/chat/completions";
@@ -96,7 +97,9 @@ function modelRequest(q) {
       (m) => m.role === "assistant" || (!("tool_calls" in m) && !("function_call" in m)),
     ),
   );
-  if (!decision) return { body: q, challenge };
+  // What the first turn showed the model: the decision has to repeat it unchanged.
+  const shown = { system: q.messages[0], user: q.messages[1], tools: q.tools };
+  if (!decision) return { body: q, challenge, shown };
   const [, , asked, result] = q.messages;
   const call = asked.tool_calls?.[0];
   assert(
@@ -106,23 +109,31 @@ function modelRequest(q) {
       call.id !== "" &&
       result.tool_call_id === call.id,
   );
-  return { body: { ...q, response_format: decisionFormat(challenge) }, challenge, callId: call.id };
+  const replayed = { id: call.id, arguments: JSON.parse(call.function.arguments) };
+  return {
+    body: { ...q, response_format: decisionFormat(challenge) },
+    challenge,
+    shown,
+    replay: { call: replayed, content: asked.content ?? "" },
+  };
 }
 
-// One assignment per challenge: one first turn, then one decision on the call that turn returned.
+// One assignment per challenge: one first turn, then one decision that replays it exactly.
 // A step is spent before the model is asked, so nothing can be retried or taken out of order.
-function spend(assignments, challenge, callId) {
-  if (callId === undefined) assert(!assignments.has(challenge));
+function spend(assignments, { challenge, shown, replay }) {
+  if (!replay) assert(!assignments.has(challenge));
   const issued = assignments.get(challenge);
   assignments.set(challenge, null);
-  if (callId !== undefined) assert(issued === callId);
+  if (replay) assert(isDeepStrictEqual(issued, { shown, ...replay }));
 }
 
 async function review(req, res, key, upstream, assignments) {
   assert(req.method === "POST" && req.url === "/v1/chat/completions");
-  const { body, challenge, callId } = modelRequest(JSON.parse(await boundedText(req)));
-  spend(assignments, challenge, callId);
-  const decision = callId !== undefined;
+  const turn = modelRequest(JSON.parse(await boundedText(req)));
+  spend(assignments, turn);
+  const { body, challenge, shown } = turn;
+  const decision = turn.replay !== undefined;
+  let issued;
   const stop = new AbortController();
   res.once("close", () => stop.abort());
   const response = await upstream(url, {
@@ -176,7 +187,11 @@ async function review(req, res, key, upstream, assignments) {
         function: { name: tool, arguments: call.function.arguments },
       },
     ];
-    assignments.set(challenge, call.id);
+    issued = {
+      shown,
+      call: { id: call.id, arguments: JSON.parse(call.function.arguments) },
+      content: delta.content ?? "",
+    };
   }
   // A metered route reports what it charges. The subscription reports nothing.
   assert(record(usage) && (usage.cost === undefined || usage.cost === 0));
@@ -186,6 +201,8 @@ async function review(req, res, key, upstream, assignments) {
     ),
   );
   assert(usage.prompt_tokens + usage.completion_tokens === usage.total_tokens);
+  // Only an answer that passed every check can be decided on.
+  if (issued) assignments.set(challenge, issued);
 
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const send = (delta, finish_reason, extra) =>

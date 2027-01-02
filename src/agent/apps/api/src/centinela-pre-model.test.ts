@@ -215,3 +215,30 @@ it("keeps consecutive assignments apart", async () => {
   for (const body of [ask, decide, otherAssignment(ask), otherAssignment(decide)])
     await expect(send(body)).resolves.toHaveLength(2);
 });
+
+it("rejects a decision that changes the history or the tool arguments", async () => {
+  const [system, user, assistant, result] = decide.messages;
+  for (const messages of [
+    [{ role: "system", content: "other" }, user, assistant, result],
+    [system, { role: "user", content: "other" }, assistant, result],
+    [system, user, { ...assistant, content: "added" }, result],
+    [
+      system,
+      user,
+      { ...assistant, tool_calls: [{ ...call, function: { ...tool, arguments: '{"a":1}' } }] },
+      result,
+    ],
+  ]) {
+    const { send, upstream } = await service();
+    await send(ask);
+    await expect(send({ ...decide, messages: messages as object[] })).rejects.toThrow();
+    expect(upstream).toHaveBeenCalledTimes(1);
+  }
+});
+
+it("does not authorize a decision after a rejected first answer", async () => {
+  const { send, upstream } = await service({ body: { ...asked, usage: { ...usage, cost: 1 } } });
+  await expect(send(ask)).rejects.toThrow();
+  await expect(send(decide)).rejects.toThrow();
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
