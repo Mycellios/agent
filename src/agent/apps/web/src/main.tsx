@@ -50,7 +50,8 @@ import.meta.hot?.dispose(removePreloadRecovery);
 const removeFocusInput = installFocusInput();
 import.meta.hot?.dispose(removeFocusInput);
 installAndroidHost();
-if (!isAndroidHost()) { clientUpdates().install(); registerServiceWorker(); }
+const packagedStore = import.meta.env.VITE_STORE_PACKAGE === "android";
+if (!packagedStore && !isAndroidHost()) { clientUpdates().install(); registerServiceWorker(); }
 applyUiDirection(resolveUiLocale());
 applyUiAppearance();
 const removeBrowserPanelAppearance = installBrowserPanelAppearance();
@@ -104,14 +105,14 @@ root.render(
           the stale location, so deep links (?m=) and thread switches never
           land while the URL already moved. */}
       <BrowserRouter basename={appBasePath()} useTransitions={false}>
-        <ClientUpdateOnNavigate />
+        {!packagedStore && <ClientUpdateOnNavigate />}
         <QueryClientProvider client={queryClient}>
           <DesktopUpdatesProvider>
             <TooltipProvider>
               <App />
             </TooltipProvider>
             <Toaster />
-            <WebUpdates />
+            {!packagedStore && <WebUpdates />}
           </DesktopUpdatesProvider>
         </QueryClientProvider>
       </BrowserRouter>

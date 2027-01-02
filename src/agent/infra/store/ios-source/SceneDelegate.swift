@@ -1,0 +1,154 @@
+import UIKit
+import Capacitor
+import WebKit
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    var window: UIWindow?
+    private let entry = URL(string: "https://www.mycellios.com/agent/app")!
+    private weak var local: WKWebView?
+    private var remote: WKWebView?
+    private var deadline: DispatchWorkItem?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+
+        // Capacitor owns only the bundled page. Keep the hosted app outside its view hierarchy.
+        let container = UIViewController()
+        let shell = CAPBridgeViewController()
+        container.addChild(shell)
+        shell.loadViewIfNeeded()
+        local = shell.webView
+        local?.configuration.userContentController.add(self, name: "connect")
+        attach(shell.view, to: container.view)
+        shell.didMove(toParent: container)
+
+        window = UIWindow(windowScene: windowScene)
+        window?.rootViewController = container
+        window?.makeKeyAndVisible()
+        SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    private func attach(_ view: UIView, to parent: UIView) {
+        view.frame = parent.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        parent.addSubview(view)
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        local?.configuration.userContentController.removeScriptMessageHandler(forName: "connect")
+        discardRemote()
+        window = nil
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let local, message.webView === local, message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url, url.scheme == "capacitor", url.host == "localhost",
+              remote == nil, let parent = local.superview else { return }
+
+        // A fresh configuration has no Capacitor scripts, message handlers or URL scheme handlers.
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.suppressesIncrementalRendering = false
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        remote = webView
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isHidden = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        attach(webView, to: parent)
+
+        let timeout = DispatchWorkItem { [weak self, weak webView] in
+            guard let webView, webView.isHidden else { return }
+            self?.fail(webView)
+        }
+        deadline = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
+        webView.load(URLRequest(url: entry))
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+
+    private func trusted(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return url.scheme?.lowercased() == "https" && url.host?.lowercased() == entry.host
+            && (url.port == nil || url.port == 443) && url.user == nil && url.password == nil
+    }
+
+    // Turnstile may load in a child frame during email sign-in, never as the app.
+    private func challenge(_ url: URL?, main: Bool) -> Bool {
+        guard !main, let url else { return false }
+        return url.scheme == "https" && url.host == "challenges.cloudflare.com"
+            && (url.port == nil || url.port == 443) && url.user == nil && url.password == nil
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let frame = action.targetFrame,
+              trusted(action.request.url) || challenge(action.request.url, main: frame.isMainFrame), !action.shouldPerformDownload else {
+            decisionHandler(.cancel)
+            if action.targetFrame?.isMainFrame == true && webView.isHidden { fail(webView) }
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard trusted(response.response.url) || challenge(response.response.url, main: response.isForMainFrame), response.canShowMIMEType,
+              let http = response.response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+            decisionHandler(.cancel)
+            if response.isForMainFrame { fail(webView) }
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === remote, trusted(webView.url) else { return }
+        deadline?.cancel()
+        deadline = nil
+        local?.isHidden = true
+        webView.isHidden = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { fail(webView) }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { fail(webView) }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        fail(webView)
+    }
+
+    private func fail(_ webView: WKWebView) {
+        guard webView === remote else { return }
+        discardRemote()
+        local?.isHidden = false
+        local?.evaluateJavaScript("window.showConnectionError()")
+    }
+
+    private func discardRemote() {
+        deadline?.cancel()
+        deadline = nil
+        remote?.uiDelegate = nil
+        remote?.navigationDelegate = nil
+        remote?.stopLoading()
+        remote?.removeFromSuperview()
+        remote = nil
+    }
+}

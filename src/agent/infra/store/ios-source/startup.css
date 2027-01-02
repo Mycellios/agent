@@ -1,0 +1,82 @@
+/* Offline subset of apps/web/src/startup.css with the native paper palette. */
+:root {
+  --background: #f8f5f0;
+  --foreground: #1e2a22;
+  --muted-foreground: #596653;
+  --secondary: #7676801f;
+  --hover: #76768033;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #202023;
+    --foreground: #eeeeef;
+    --muted-foreground: #a7a7af;
+    --secondary: #7676803d;
+    --hover: #76768066;
+  }
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, system-ui, sans-serif;
+}
+.app-startup {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+.app-loading-mark {
+  display: inline-grid;
+  justify-items: center;
+  gap: 14px;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+.app-startup-retry {
+  max-width: 26ch;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.app-startup-retry p {
+  min-height: 2.9em;
+  margin: 0 0 1rem;
+}
+.app-startup-retry button {
+  min-height: 44px;
+  min-width: 9rem;
+  border: 0;
+  border-radius: 12px;
+  padding: 0.5rem 1rem;
+  background: var(--secondary);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color 120ms, color 120ms; }
+}
+@media (hover: hover) {
+  .app-startup-retry button:enabled:hover { background: var(--hover); }
+}
+.app-startup-retry button:enabled:is(:focus-visible, :active) {
+  background: var(--foreground);
+  color: var(--background);
+  outline: none;
+}
+.app-startup-retry button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
