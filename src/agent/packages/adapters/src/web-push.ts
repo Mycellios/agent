@@ -329,11 +329,14 @@ export class WebPushService {
         : pcAway ? { id: pcAway.noticeId, createdAt: new Date() }
         : notStarted ? { id: notStarted.taskId, createdAt: new Date() }
         : await this.notificationEvent(runId, message.kind);
-      if (!event || (message.requestId && event.id !== message.requestId) || event.createdAt.getTime() < Date.now() - 300_000) return 0;
+      if (!event || (message.requestId && event.id !== message.requestId)) return 0;
+      const repeat = message.kind === "help" && message.requestReminder && message.requestId === event.id;
+      const issuedAt = repeat ? Date.now() : event.createdAt.getTime();
+      if (issuedAt < Date.now() - 300_000) return 0;
       // A stopped provider stays stopped, so its notice outlasts the wait while the app is open.
-      const expiresAt = event.createdAt.getTime() + (BLOCKED_RUN_KINDS.has(message.kind) ? 3_600_000 : 300_000);
-      const eventKey = message.taskReminder ? `${runId}:${event.id}` : event.id;
-      const name = message.taskReminder || pcAway || notStarted ? message.title : run.thread.group?.name ?? run.bot.name;
+      const expiresAt = issuedAt + (BLOCKED_RUN_KINDS.has(message.kind) ? 3_600_000 : 300_000);
+      const eventKey = repeat ? `remind:${event.id}` : message.taskReminder ? `${runId}:${event.id}` : event.id;
+      const name = repeat || message.taskReminder || pcAway || notStarted ? message.title : run.thread.group?.name ?? run.bot.name;
       const appearance = parseBotAvatarValue(currentMicoAvatarValue(run.bot.color, message.botId));
       const art = settings.previews && !message.groupId && appearance.kind === "shape"
         ? micoAvatarShape(appearance.shapeIndex)
@@ -349,6 +352,8 @@ export class WebPushService {
         const payload = {
           version: 1,
           id: eventKey,
+          ...(repeat && settings.previews ? { reminderCount: message.requestReminder?.count } : {}),
+          ...(message.silent && message.kind === "completion" ? { silent: true } : {}),
           accountId: context.userId,
           ...privateNotification({ ...message, title: name }, settings.previews),
           ...transportKind(message.kind),
@@ -496,25 +501,25 @@ export class WebPushService {
   /** Only devices whose push service accepted the request notice receive a close message. */
   private async queueDismissals(request: NotificationDismissal & { runId: string }) {
     if (!this.config) return;
-    const devices = await this.db.$queryRaw<Array<{ deviceId: string }>>`SELECT DISTINCT d."deviceId"
+    const devices = await this.db.$queryRaw<Array<{ deviceId: string; eventKey: string }>>`SELECT DISTINCT d."deviceId", d."eventKey"
       FROM web_push_deliveries d JOIN web_push_devices v ON v.id = d."deviceId"
-      WHERE d."eventKey" = ${request.requestId} AND d."sentAt" IS NOT NULL AND v."userId" = ${request.userId}`;
+      WHERE d."eventKey" IN (${request.requestId}, ${`remind:${request.requestId}`}) AND d."sentAt" IS NOT NULL AND v."userId" = ${request.userId}`;
     const expiresAt = Date.now() + 300_000;
-    for (const { deviceId } of devices) {
+    for (const { deviceId, eventKey } of devices) {
       const id = randomUUID();
       const payload = {
         version: 2,
         type: "dismiss",
-        id: `dismiss:${request.requestId}`,
+        id: `dismiss:${eventKey}`,
         accountId: request.userId,
-        notice: request.requestId,
+        notice: eventKey,
         threadId: request.threadId,
         expiresAt,
       };
       const ciphertext = await this.seal(JSON.stringify(payload), id, request.userId);
       await this.db.$executeRaw`INSERT INTO web_push_deliveries
         (id, "deviceId", "eventKey", ciphertext, "spaceId", "botId", "runId", kind, "eventId", "dueAt", "expiresAt")
-        VALUES (${id}, ${deviceId}, ${`dismiss:${request.requestId}`}, ${ciphertext}, ${request.spaceId}, ${request.botId}, ${request.runId}, 'dismiss', ${request.requestId}, now(), ${new Date(expiresAt).toISOString()}::timestamptz)
+        VALUES (${id}, ${deviceId}, ${`dismiss:${eventKey}`}, ${ciphertext}, ${request.spaceId}, ${request.botId}, ${request.runId}, 'dismiss', ${eventKey}, now(), ${new Date(expiresAt).toISOString()}::timestamptz)
         ON CONFLICT ("deviceId", "eventKey") DO NOTHING`;
     }
     if (devices.length) await this.drain();
@@ -637,6 +642,7 @@ export class WebPushService {
             ...privateNotification({ ...saved, kind: row.kind }, currentSettings.previews),
             ...transportKind(row.kind),
             preview: currentSettings.previews && saved.preview !== false,
+            reminderCount: currentSettings.previews ? saved.reminderCount : undefined,
             avatarVersion: currentSettings.previews && saved.preview === true ? saved.avatarVersion : undefined,
             avatar: currentSettings.previews && saved.preview === true ? saved.avatar : undefined,
             avatarArt: currentSettings.previews && saved.preview === true ? saved.avatarArt : undefined,
@@ -803,7 +809,8 @@ export function notificationChannels(
     if (!notificationAllowed(settings, message.botId, message.kind, Date.now(), { taskConversation: message.taskConversation })) return "undeliverable";
     const avatarVersion = settings.previews && !message.groupId && !message.suggestion
       ? await web.nativeAvatarVersion(message, context).catch(() => undefined) : undefined;
-    const safeMessage = { ...message, ...privateNotification(message, settings.previews), avatarVersion };
+    const safeMessage = { ...message, ...privateNotification(message, settings.previews), avatarVersion,
+      requestReminder: settings.previews ? message.requestReminder : undefined };
     if (native.deliver) return native.deliver(safeMessage, context);
     await native.send(safeMessage, context);
     return "delivered";

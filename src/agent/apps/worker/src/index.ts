@@ -15,6 +15,7 @@ import { loadRootEnv } from "@mycellios/core/node/load-root-env";
 import { desktopRelayKey, desktopAgentSelection, desktopRelayResume, desktopRelayTransport } from "../../../packages/adapters/src/desktop-relay.js";
 import { browserTabsClient, browserTabsKey } from "../../../packages/adapters/src/browser-tabs-relay.js";
 import { DesktopAgentRuntime } from "../../../packages/adapters/src/desktop-agent-runtime.js";
+import { sweepRequestReminders } from "../../../packages/adapters/src/request-reminders.js";
 import { startWorkerHealth } from "./health.js";
 import { warmToolSessions } from "./warm-tools.js";
 import { createWorkerSecretStore } from "./secret-store.js";
@@ -413,6 +414,8 @@ async function main() {
     webPush,
     dataDir,
   });
+  let reminderSweep: Promise<void> | undefined;
+  let nextReminderSweep = 0;
   const reconciler = createJobReconciler({
     prisma,
     jobs,
@@ -439,7 +442,17 @@ async function main() {
     reconcileRoutineEventRetention: createRoutineEventPruner(prisma),
     reconcileMicoScriptDeliveryRetention: createMicoScriptDeliveryPruner(prisma),
     reconcileHomeStorage: homeStorageSweeper(home),
-    reconcileTaskReminders: () => reconcileTaskReminders({prisma,notifications}),
+    // The unanswered-request reminder shares this step, so only the leading worker sends it.
+    reconcileTaskReminders: async () => {
+      if (!shutdown.signal.aborted && !reminderSweep && Date.now() >= nextReminderSweep) {
+        nextReminderSweep = Date.now() + 5 * 60_000;
+        reminderSweep = sweepRequestReminders({
+          prisma, notifications, signal: shutdown.signal, settings: (userId) => webPush.settings(userId),
+        }).then(() => undefined).catch(() => { logger.warn("request_reminder.sweep_failed"); })
+          .finally(() => { reminderSweep = undefined; });
+      }
+      await reconcileTaskReminders({ prisma, notifications });
+    },
     reconcileLocalMemoryReviews: () => reconcileLocalMemoryReviews(prisma,jobs),
     reconcileThreadDeletions: () => reconcileThreadDeletions({ prisma, artifacts, dataDir }),
     // Only the worker sends the pc_away push, as it does task reminders; the API's pass skips it.
@@ -467,6 +480,7 @@ async function main() {
       webPush.stop();
       liveActivities?.stop();
       await reconciler.stop();
+      await reminderSweep;
       await jobHost.stop();
       await jobs.close();
       await secrets.close();

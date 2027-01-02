@@ -1017,6 +1017,8 @@ export interface ArtifactPut {
 }
 
 export interface NotificationMessage {
+  silent?: boolean;
+  requestReminder?: { batchId: string; count: number };
   /** Opaque fingerprint of an approved, non-photo preview. Never an image or URL. */
   avatarVersion?: string;
   /** The run whose saved reply an immediate proactive look notice opens. */

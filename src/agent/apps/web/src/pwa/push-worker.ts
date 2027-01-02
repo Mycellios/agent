@@ -53,6 +53,8 @@ type PushPayload = {
   /** A refined failure kind; an unknown one falls back to the kind's copy. */
   detail?: keyof typeof DETAIL_COPY.en;
   suggestion?: boolean;
+  silent?: boolean;
+  reminderCount?: number;
   preview?: boolean;
   avatar?: string;
   avatarArt?: string;
@@ -112,10 +114,14 @@ export function pushNotification(p: PushPayload, scopeUrl: string, language: str
   const copy = p.detail
     ? DETAIL_COPY[spanish ? "es" : "en"][p.detail]
     : NOTICE_COPY[spanish ? "es" : "en"][p.kind ?? "completion"];
+  const count = spanish && p.preview && p.kind === "help" ? p.reminderCount : undefined;
+  const reminder = count && Number.isInteger(count) && count > 0 && count <= 1000
+    ? count === 1 ? "Tienes una solicitud pendiente." : `Tienes ${count} solicitudes pendientes.`
+    : undefined;
   return {
     title: p.suggestion ? "Mycellios" : copy && !p.preview ? copy[0] : p.title,
     options: {
-      body: p.suggestion ? (spanish ? "Tienes una sugerencia privada." : "You have a private suggestion.") : copy ? (p.preview && p.body.trim() ? p.body : copy[1]) : p.body,
+      body: reminder ?? (p.suggestion ? (spanish ? "Tienes una sugerencia privada." : "You have a private suggestion.") : copy ? (p.preview && p.body.trim() ? p.body : copy[1]) : p.body),
       tag: p.tag,
       badge: new URL("mycellios/notification-badge.png", scopeUrl).href,
       icon: new URL("mycellios/app-icon-v2-192.png", scopeUrl).href,
@@ -161,7 +167,7 @@ export function devicePushNotification(p: Parameters<typeof pushNotification>[0]
   if (preferences.enabled === false || typeof preferences.mutedUntil === "number" && preferences.mutedUntil > now ||
     preferences.attentionOnly && (!p.kind || p.kind === "completion")) return null;
   const notice = pushNotification({ ...p, preview: p.preview === true && preferences.preview !== false }, scopeUrl, language);
-  return { ...notice, options: { ...notice.options, silent: preferences.sound === false } };
+  return { ...notice, options: { ...notice.options, silent: preferences.sound === false || (p.kind === "completion" && p.silent === true) } };
 }
 
 export function installPushWorker(scope: ServiceWorkerGlobalScope) {

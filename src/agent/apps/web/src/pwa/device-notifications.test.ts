@@ -4,6 +4,10 @@ const payload = () => parsePushPayload({ version: 1, id: "event", accountId: "ow
   title: "Private Mico", body: "Secret reply", kind: "completion", preview: true, tag: "mycellios:thread", expiresAt: Date.now() + 60_000 })!;
 it("keeps device privacy, silence and pause authoritative over a preview-enabled push", () => {
   const p = payload();
+  const silent = { ...p, silent: true };
+  expect(devicePushNotification(silent, "https://mycellios.test/", "es")?.options.silent).toBe(true);
+  for (const kind of ["failure", "help", "takeover"] as const)
+    expect(devicePushNotification({ ...silent, kind }, "https://mycellios.test/", "es")?.options.silent).toBe(false);
   const notice = devicePushNotification(p, "https://mycellios.test/", "es", { preview: false, sound: false });
   expect(notice?.title).not.toContain("Private Mico"); expect(notice?.options.body).not.toContain("Secret reply");
   expect(notice?.options.silent).toBe(true);
@@ -89,4 +93,10 @@ it("closes only the answered request's notice when another device answers it", a
   expect(shown).not.toHaveBeenCalled();
   await dispatch("push", { data: { json: () => ({ ...payload(), id: "event-new", kind: "help" }) } });
   expect(shown).toHaveBeenCalledOnce();
+});
+
+it("localizes grouped reminders without leaking the count through hidden previews", () => {
+  const p = { ...payload(), id: "remind:event", reminderCount: 2, kind: "help" as const, body: "2 requests are still waiting for your answer." };
+  expect(devicePushNotification(p, "https://mycellios.test/", "es")?.options.body).toBe("Tienes 2 solicitudes pendientes.");
+  expect(devicePushNotification(p, "https://mycellios.test/", "es", { preview: false })?.options.body).not.toContain("2");
 });

@@ -157,5 +157,5 @@ export function notificationAllowed(
   if (scope.taskConversation && settings.taskReplies === false && !NEEDS_PERSON.has(kind))
     return false;
   const level = settings.bots[botId] ?? settings.level;
-  return level === "all" || (level === "needs_me" && NEEDS_PERSON.has(kind));
+  return level === "all" || (level === "needs_me" && kind !== "completion");
 }

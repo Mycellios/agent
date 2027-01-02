@@ -221,6 +221,7 @@ export type FinalizeRunInput = FinalizeRunBase &
         nextPromptPending?: boolean;
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
+        routineNotice?: "none" | "silent";
         /** Routing only. The digest stays inside the encrypted event. */
         lookUnavailable?: boolean;
         proactiveNotice?: { notice: string; lookFingerprint: string; interrupt: boolean };
@@ -2136,6 +2137,7 @@ async function finalizeRunOnce(
         runId: input.runId,
         payload: {
           messageId: message.id, role: "bot", blocks: replyBlocks,
+          ...(input.outcome === "completed" && !reportedFailure && input.routineNotice ? { routineNotice: input.routineNotice } : {}),
           ...(input.outcome === "completed" && input.proactiveNotice && !input.proactiveNotice.interrupt
             ? { quietLook: true } : {}),
           ...(reactionTarget ? { replyToMessageId: reactionTarget.id } : {}),
@@ -2152,6 +2154,7 @@ async function finalizeRunOnce(
       payload: status === "completed" && input.outcome === "completed"
         ? {
             ...(input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }),
+            ...(input.outcome === "completed" && !reportedFailure && input.routineNotice ? { routineNotice: input.routineNotice } : {}),
             ...(input.nextPromptPending ? { nextPromptPending: true } : {}),
             ...(input.lookUnavailable ? { notice: "look:unavailable", quietLook: true } : {}),
             ...(input.proactiveNotice ? {

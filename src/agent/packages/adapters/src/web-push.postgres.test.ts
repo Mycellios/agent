@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { createDb, runAsSystem } from "@mycellios/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import webpush from "web-push";
-import { WebPushService } from "./web-push.js";
+import { sweepRequestReminders } from "./request-reminders.js";
+import { WebPushService, notificationChannels } from "./web-push.js";
 import type { VapidConfig } from "./web-push.js";
 import { micoAvatarValue, type WebPushSubscription } from "@mycellios/contracts";
 import { MORNING_BRIEF_RUN_NONCE_PREFIX } from "@mycellios/core";
@@ -56,9 +57,13 @@ suite("Web Push on isolated PostgreSQL", () => {
       ALTER TABLE threads ADD COLUMN IF NOT EXISTS "groupId" text;
       ALTER TABLE threads ADD COLUMN IF NOT EXISTS "taskBotId" text;
       ALTER TABLE threads ADD COLUMN IF NOT EXISTS "taskKey" text;
+      ALTER TABLE threads ADD COLUMN IF NOT EXISTS "userId" text DEFAULT 'alice',
+        ADD COLUMN IF NOT EXISTS "spaceId" text DEFAULT 'space', ADD COLUMN IF NOT EXISTS "memberUserId" text,
+        ADD COLUMN IF NOT EXISTS "archivedAt" timestamp, ADD COLUMN IF NOT EXISTS "deleteAfter" timestamp;
       CREATE TABLE IF NOT EXISTS events (id text PRIMARY KEY, "runId" text, type text, seq integer);
       ALTER TABLE events ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
       CREATE TABLE IF NOT EXISTS runs (id text PRIMARY KEY, "userId" text, "spaceId" text, "botId" text, "threadId" text, status text, "updatedAt" timestamptz);
+      ALTER TABLE runs ADD COLUMN IF NOT EXISTS "requestedByUserId" text;
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS checkpoint text;
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS trigger text;
@@ -457,17 +462,50 @@ suite("Web Push on isolated PostgreSQL", () => {
     await service.deliver(row!.id);
     expect(sender).toHaveBeenCalledTimes(2);
   });
-  it("drops an already queued ordinary failure when the account switches to needs-me", async () => {
+  it("reminds once across workers, rechecks membership and closes both deliveries on answer", async () => {
+    await register();
+    await service.recordRequest({ ...message, requestId: "event-ask" }, context);
+    await service.enqueue(message, context);
+    await due();
+    await service.deliver((await pending())[0]!.id);
+    await db.pool.query(`UPDATE events SET "createdAt"=now()-interval '3 hours';
+      UPDATE notification_requests SET "createdAt"=now()-interval '3 hours';
+      UPDATE space_members SET "userId"='bob'`);
+    const notifications = notificationChannels({ send: async () => {}, describe: vi.fn(),
+      deliver: async () => "undeliverable" }, service);
+    const sweep = () => sweepRequestReminders({ prisma: db.prisma, notifications, settings: id => service.settings(id) });
+    expect(await sweep()).toEqual({ sent: 0 });
+    await db.pool.query(`UPDATE space_members SET "userId"='alice'`);
+    const raced = await sweepRequestReminders({
+      prisma: db.prisma, notifications, settings: async id => {
+        await db.pool.query("UPDATE runs SET status='completed'");
+        return service.settings(id);
+      },
+    });
+    expect(raced.sent).toBe(0);
+    await db.pool.query("UPDATE runs SET status='waiting_input'");
+    const counts = await Promise.all([sweep(), sweep()]);
+    expect(counts.map(r => r.sent).sort()).toEqual([0, 1]);
+    await due();
+    await service.deliver((await pending()).find(row => !row.finishedAt)!.id);
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(sender.mock.calls[1]![1] as string)).toMatchObject({ id: "remind:event-ask", kind: "help" });
+    await db.pool.query("UPDATE runs SET status='completed'");
+    await service.resolveRequests();
+    const closed = await db.pool.query("SELECT count(*)::int AS n FROM web_push_deliveries WHERE kind='dismiss'");
+    expect(closed.rows[0].n).toBe(2);
+  });
+
+  it("keeps an already queued failure when the account switches to needs-me", async () => {
     await db.pool.query("UPDATE runs SET status='failed'; INSERT INTO events (id,\"runId\",type,seq) VALUES ('event-failed','run','run.failed',2)");
     await register();
     const failure = { ...message, kind: "failure" as const };
     expect(await service.enqueue(failure, context)).toBe(1);
     await service.saveSettings("alice", { ...(await service.settings("alice")), level: "needs_me" });
-    expect(await service.enqueue(failure, context)).toBe(0);
     await due();
     const [row] = await pending();
     await service.deliver(row!.id);
-    expect(sender).not.toHaveBeenCalled();
+    expect(sender).toHaveBeenCalledOnce();
     expect((await pending())[0]?.finishedAt).toBeTruthy();
   });
   it("honors the task-replies switch for a Mico's own task conversation but not its routine one", async () => {
