@@ -169,6 +169,11 @@ export function requiresNotificationAttention(event: Pick<ProductEvent, "type">)
     event.type === "run.waiting_input" || event.type === "computer.takeover.requested";
 }
 
+/** Device attention mode includes failures without treating them as answerable requests. */
+export function isAttentionNotice(event: Pick<ProductEvent, "type" | "payload">): boolean {
+  return requiresNotificationAttention(event) || event.type === "run.failed" || Boolean(failedSubagent(event));
+}
+
 export function runFailureNotificationKind(payload: ProductEvent["payload"]) {
   if (payload.failureKind === "usage_limit" || payload.failureKind === "sign_in") return payload.failureKind;
   return runErrorNotice(runFailureError({ type: "run.failed", payload }));

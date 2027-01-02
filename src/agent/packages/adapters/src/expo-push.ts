@@ -223,6 +223,7 @@ export class ExpoPushProvider implements NotificationProvider {
       collapseId: message.threadId,
       tag: message.threadId,
       channelId: "default",
+      ...(message.kind === "completion" && message.silent ? { sound: null } : {}),
       ...(message.badge === undefined ? {} : { badge: message.badge }),
       data: expoPushData(message, context.spaceId, randomUUID()),
     };

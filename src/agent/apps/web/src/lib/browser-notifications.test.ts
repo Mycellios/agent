@@ -4,6 +4,7 @@ import {
   type BrowserNotificationContext,
   browserNotificationMessage,
   deliverBrowserNotification,
+  isAttentionNotice,
   requestBrowserNotificationPermission,
   shouldNotifyBrowser,
   showSystemNotification,
@@ -251,4 +252,11 @@ it("hides both private Mico names and response content when previews are disable
   i18n.load("en", {"New activity in Mycellios.":"New activity in Mycellios."}); i18n.activate("en");
   const show=vi.fn();expect(deliverBrowserNotification(event(),"Private Mico",{enabled:true,preview:false,pageVisible:false,windowFocused:false,permission:"granted",notifiedEventIds:new Set(),show})).toBe("delivered");
   expect(show).toHaveBeenCalledWith("Mycellios","New activity in Mycellios.","thread-1");
+});
+
+it("keeps failures and requests in attention mode but excludes routine results and progress", () => {
+  for (const type of ["thread.ask", "thread.choice", "run.waiting_input", "run.failed", "computer.takeover.requested"] as const)
+    expect(isAttentionNotice({ type, payload: {} })).toBe(true);
+  expect(isAttentionNotice({ type: "run.completed", payload: {} })).toBe(false);
+  expect(isAttentionNotice({ type: "run.started", payload: {} })).toBe(false);
 });

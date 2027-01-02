@@ -180,7 +180,7 @@ import { PasskeyOffer } from "../components/PasskeyOffer";
 import { setLiveThreadConnection } from "../lib/live-thread-connection";
 import { notificationPreferences } from "../lib/notification-preferences";
 import { createReplySoundGate, createRunCueGate, playActionSound, playReplySound, unlockReplySound } from "../lib/reply-sound";
-import { createGroupNoticeGate, createTeammateRunTracker, groupWorkStillRunning } from "../lib/notification-gates";
+import { createGroupNoticeGate, createTeammateRunTracker, groupWorkStillRunning, isCompletionEvent } from "../lib/notification-gates";
 import { ReleaseNotes } from "../components/ReleaseNotes";
 import { SidebarFooter } from "../components/SidebarFooter";
 import { ServerConnectionDialogs } from "../components/ServerConnectionDialogs";
@@ -218,10 +218,10 @@ import { readBotsSidebarCollapsed, writeBotsSidebarCollapsed } from "../lib/bots
 import {
   closeRequestNotification,
   deliverBrowserNotification as deliverNativeBrowserNotification,
+  isAttentionNotice,
   isRunResumeOrEnd,
   hasFocusedNotificationTab,
   requestBrowserNotificationPermission,
-  requiresNotificationAttention,
   shouldNotifyBrowser,
   showSystemNotification,
   watchNotificationFocus,
@@ -1445,14 +1445,14 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         enabled: preferences.enabled && preferences.mutedUntil <= Date.now() &&
           accountNotificationAllowed(userId, pending.botId, pending.event, Date.now(), { taskConversation: pending.taskConversation }) &&
           Boolean(pending.groupId || currentBot?.notifyOnFinish) &&
-          (!preferences.attentionOnly || requiresNotificationAttention(pending.event)),
+          (!preferences.attentionOnly || isAttentionNotice(pending.event)),
         preview,
         pageVisible: true,
         windowFocused: hasFocusedNotificationTab(userId),
         permission: Notification.permission,
         notifiedEventIds: notifiedBrowserEvents.current,
         show: (title, body, tag, requestRunId) =>
-          showSystemNotification(title, body, `mycellios:${userId}:${tag}`, route, preferences.sound, () => navigate(route), requestRunId,
+          showSystemNotification(title, body, `mycellios:${userId}:${tag}`, route, preferences.sound && pending.event.payload.routineNotice !== "silent", () => navigate(route), requestRunId,
             preview && !pending.groupId && currentBot && currentBot.spaceId === currentSpaceId
               ? pageNotificationIcon(userId, currentSpaceId, currentBot.id, currentBot.color) : undefined),
       },
@@ -1488,15 +1488,15 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       const completedReply = streamReady && replySoundGate(event, subscribedThreadId, initialCursor);
       const runCue = streamReady ? runCueGate(event, subscribedThreadId, initialCursor) : null;
       // Teammate-started completions and held group replies stay silent; unread still counts.
-      if (options.quiet || (event.type === "thread.message.created" && event.payload.suggestion === true)) return;
+      if (options.quiet || (isCompletionEvent(event) && event.payload.routineNotice === "none") || (event.type === "thread.message.created" && event.payload.suggestion === true)) return;
       const preferences = notificationPreferences(userId);
       if (!preferences.enabled || preferences.mutedUntil > Date.now() ||
         !accountNotificationAllowed(userId, botId, event, Date.now(), { taskConversation: options.taskConversation })) return;
       if (typeof botId !== "string" && !notificationGroupId) return;
-      if (enabled && preferences.sound && document.visibilityState === "visible" && document.hasFocus()) {
+      if (enabled && preferences.sound && event.payload.routineNotice !== "silent" && document.visibilityState === "visible" && document.hasFocus()) {
         if (completedReply && !preferences.attentionOnly) playReplySound();
         // Attention cues follow the action-sound material; "If I'm needed" keeps only them.
-        if (runCue === "attention" || (runCue && !preferences.attentionOnly)) playActionSound(runCue);
+        if (runCue === "attention" || (runCue && (!preferences.attentionOnly || event.type === "run.failed"))) playActionSound(runCue);
       }
       const eligible = shouldNotifyBrowser(event, {
         subscribedThreadId: subscribedThreadId ?? "",

@@ -188,6 +188,10 @@ public final class NativePush {
       boolean preview=prefs.getBoolean("preview",false) && !NativeAppLock.enabled(c);
       boolean es=c.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("es");
       String body=preview||test?NotificationPolicy.text(data.get("body"),180):NotificationPolicy.hiddenBody(data.get("kind"),es);
+      String count = data.get("reminderCount");
+      if (preview && es && "help".equals(data.get("kind")) && count != null && count.matches("[1-9][0-9]{0,3}")) {
+        body = "1".equals(count) ? "Tienes una solicitud pendiente." : "Tienes " + count + " solicitudes pendientes.";
+      }
       NotificationManager manager = c.getSystemService(NotificationManager.class);
       String group = test ? null : NotificationPolicy.group(data);
       Bundle metadata = new Bundle();
@@ -205,7 +209,7 @@ public final class NativePush {
           if (icon != null) notice.setLargeIcon(icon);
         }
       }
-      if (!prefs.getBoolean("sound", true)) notice.setSilent(true);
+      if (!prefs.getBoolean("sound", true) || ("completion".equals(data.get("kind")) && "true".equals(data.get("silent")))) notice.setSilent(true);
       if (group != null) notice.setGroup(group).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
       manager.cancel(thread.hashCode()); // Remove the untagged notice from an older app version.
       manager.notify(THREAD_TAG + thread, 0, notice.build());
