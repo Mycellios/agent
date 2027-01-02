@@ -1,3 +1,4 @@
+import { takeBrandImage } from "./brand-image.js";
 import { centinelaAdvisory } from "./centinela-review.js";
 import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
 import { magnitudeToolOptions } from "./magnitude-turn.js";
@@ -452,6 +453,7 @@ export class PiAgentRuntime implements AgentRuntime {
           credentials: selectedModel.credentials,
         };
         const host: ToolHost = {
+          brandImages: new Map(),
           queue,
           context,
           maxEagerToolSchemas: this.maxEagerToolSchemas,
@@ -585,12 +587,17 @@ export class PiAgentRuntime implements AgentRuntime {
           // Inject only into the budgeted model projection. Agent state, recording,
           // tool callbacks and checkpoints retain the connector's metadata.
           const captures = advisory?.images() ?? [];
-          const input = captures.length
+          const brands = host.brandImages;
+          const input = captures.length || brands.size
             ? {
                 ...ctx,
                 messages: ctx.messages.map((message) => {
                   if (message.role !== "toolResult" || message.isError) return message;
-                  const capture = captures.find((c) => c.toolCallId === message.toolCallId);
+                  const brand = brands.get(message.toolCallId);
+                  const capture = captures.find((c) => c.toolCallId === message.toolCallId) ??
+                    (brand && modelCanUseImages(activeStreamTarget) &&
+                    message.content.some((p) => p.type === "text" && p.text.includes(brand.id))
+                      ? brand : undefined);
                   if (!capture) return message;
                   return {
                     ...message,
@@ -621,7 +628,7 @@ export class PiAgentRuntime implements AgentRuntime {
           )
             throw new ModelOutputError("QA evidence unavailable");
           sentContext = {
-            context: captures.length ? ctx : prepared,
+            context: captures.length || brands.size ? ctx : prepared,
             sourceLength: uncompactedSourceLength ?? ctx.messages.length,
           };
           uncompactedSourceLength = undefined;
@@ -761,12 +768,14 @@ export class PiAgentRuntime implements AgentRuntime {
                     } : undefined,
                     onProviderError: (message) => {
                       // Some providers echo rejected request bodies in errors.
-                      if (advisory?.images().length && message.errorMessage?.includes("iVBORw0KGgo"))
+                      if (host.brandImages.size && message.errorMessage?.includes("iVBORw0KGgo"))
+                        message.errorMessage = "Brand image request failed";
+                      else if (advisory?.images().length && message.errorMessage?.includes("iVBORw0KGgo"))
                         message.errorMessage = "QA image request failed";
                       providerFailures.add(message.content);
                     },
-                    // Do not put the assigned QA evidence into the provider's prompt cache.
-                    ...(request.privateContent || advisory ? { privateContent: true } : {}),
+                    // Keep private images out of the provider prompt cache.
+                    ...(request.privateContent || advisory || host.brandImages.size ? { privateContent: true } : {}),
                   },
                 ),
               target.config.cacheCapabilities?.retentionMode,
@@ -2436,7 +2445,16 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
                     ...(watch.signal ? { yieldSignal: watch.signal } : {}),
                   },
                 ).finally(watch.stop);
-                if (host.depth === 0) centinelaAdvisory(host.context)?.bindResult(result, toolCallId);
+                if (host.depth === 0) {
+                  centinelaAdvisory(host.context)?.bindResult(result, toolCallId);
+                  const image = takeBrandImage(result);
+                  if (image) {
+                    host.brandImages.set(toolCallId, image);
+                    // Bound transient memory even during a long sequence of reads.
+                    if (host.brandImages.size > 8)
+                      host.brandImages.delete(host.brandImages.keys().next().value!);
+                  }
+                }
                 if (tool.name === "request_takeover" && (result as { ok?: boolean } | undefined)?.ok === true) {
                   if (host.pausePending)
                     return { content: [], details: { skipped: true }, terminate: true };
@@ -3427,6 +3445,7 @@ interface EventQueue {
 }
 
 interface ToolHost {
+  brandImages: Map<string, { id: string; data: string }>;
   toolCatalog?: RuntimeToolCatalog;
   toolsForModel?: () => AgentTool[];
   reviewQuestion?: (question: string) => Promise<string | undefined> | undefined;
