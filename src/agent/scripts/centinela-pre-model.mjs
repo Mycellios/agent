@@ -98,8 +98,10 @@ function modelRequest(q) {
     ),
   );
   // What the first turn showed the model: the decision has to repeat it unchanged.
-  const shown = { system: q.messages[0], user: q.messages[1], tools: q.tools };
-  if (!decision) return { body: q, challenge, shown };
+  // Messages are rebuilt field by field: nothing the checks do not read reaches the model.
+  const [system, user] = q.messages.map(({ role, content }) => ({ role, content }));
+  const shown = { system, user, tools: q.tools };
+  if (!decision) return { body: { ...q, messages: [system, user] }, challenge, shown };
   const [, , asked, result] = q.messages;
   const call = asked.tool_calls?.[0];
   assert(
@@ -110,8 +112,24 @@ function modelRequest(q) {
       result.tool_call_id === call.id,
   );
   const replayed = { id: call.id, arguments: JSON.parse(call.function.arguments) };
+  const messages = [
+    system,
+    user,
+    {
+      role: "assistant",
+      content: asked.content ?? null,
+      tool_calls: [
+        {
+          id: call.id,
+          type: "function",
+          function: { name: tool, arguments: call.function.arguments },
+        },
+      ],
+    },
+    { role: "tool", tool_call_id: call.id, content: result.content },
+  ];
   return {
-    body: { ...q, response_format: decisionFormat(challenge) },
+    body: { ...q, messages, response_format: decisionFormat(challenge) },
     challenge,
     shown,
     replay: { call: replayed, content: asked.content ?? "" },

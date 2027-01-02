@@ -242,3 +242,16 @@ it("does not authorize a decision after a rejected first answer", async () => {
   await expect(send(decide)).rejects.toThrow();
   expect(upstream).toHaveBeenCalledTimes(1);
 });
+
+it("forwards only the message fields it checks", async () => {
+  const { send, upstream } = await service();
+  const [system, user, assistant, result] = decide.messages;
+  const extra = { function_call: { name: "x" }, extra: "y" };
+  await send({ ...ask, messages: [{ ...system, extra: "y" }, user] as object[] });
+  await send({
+    ...decide,
+    messages: [system, user, { ...assistant, ...extra }, { ...result, name: "y" }] as object[],
+  });
+  for (const [, init] of upstream.mock.calls)
+    expect(String(init?.body)).not.toMatch(/function_call|"extra"|"name":"y"/);
+});
