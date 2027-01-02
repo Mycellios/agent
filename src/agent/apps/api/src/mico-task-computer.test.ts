@@ -448,6 +448,11 @@ async function nativeFixture(reportCost = true, mode = "confirmed") {
         });
         expect(req.history).toEqual([]);
         expect(req.privateContent).toBe(true);
+        // The evidence cannot prove database state or authorship, so neither may be demanded.
+        expect(req.prompt).not.toMatch(/PostgreSQL|Comprueba la autoría|verificas la autoría/);
+        expect(req.prompt).toContain("no exijas pruebas de ella");
+        expect(req.prompt).toContain("lo que no pudiste comprobar");
+        expect(req.prompt).toContain("Si algún control es false, verdict debe ser failed.");
         await req.beforeModelCall?.();
         await req.executeTool?.(grant.tool, { qaRunId, challenge }, "read");
         yield {

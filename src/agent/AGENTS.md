@@ -5192,6 +5192,8 @@ Use nativePreHost only with an independent authority and the private Pi runtime.
 For signed ataula-api assignments, offer only qaRunId and challenge. Reject a
 passed verdict unless health, readiness and revision are all true. Preserve the
 original answer. Keep captureIndex for web reviews only.
+Review instructions may demand only what the supplied evidence can show. Keep
+authorship checks in the server and do not ask the model to prove database state.
 Require the tool on the first private Ataula request and disable it on the second.
 Pair this executor with the PRE adapter that constrains the decision schema.
 Launch the one-read API review only via scripts/centinela-pre-review with the two authenticated Unix streams and systemd credentials documented in docs/centinela-pre.md. Keep it outside the public server.
