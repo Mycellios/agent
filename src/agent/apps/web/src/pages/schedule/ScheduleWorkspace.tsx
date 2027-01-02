@@ -1,3 +1,4 @@
+import { storeErrorText } from "../../lib/store-app";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, Routine, RoutineCalendar, RoutineCalendarEntry } from "@mycellios/contracts";
@@ -214,7 +215,7 @@ export function ScheduleWorkspace({
           className="rk-schedule-event"
           data-status={entry.status}
           aria-label={`${routine.name}, ${time(entry.at)}, ${status(entry)}`}
-          title={entry.error || `${routine.name} · ${status(entry)}`}
+          title={entry.error ? storeErrorText(entry.error) : `${routine.name} · ${status(entry)}`}
           onClick={() => onOpenRoutine(routine)}
         >
           {mark(entry)}
@@ -240,7 +241,7 @@ export function ScheduleWorkspace({
           {mark(entry)}
           <span>
             <strong>{routine.name}</strong>
-            <small title={entry.error ?? undefined}>
+            <small title={entry.error ? storeErrorText(entry.error) : undefined}>
               {when} · {routineDiagramSummary(routine, locale)} · {status(entry)}
             </small>
           </span>
@@ -369,7 +370,7 @@ export function ScheduleWorkspace({
         ) : null}
         {error ? (
           <p className="rk-schedule-error" role="alert">
-            {t`Could not load the schedule.`} {error}
+            {t`Could not load the schedule.`} {storeErrorText(error)}
             <Button
               size="xs"
               variant="ghost"

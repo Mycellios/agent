@@ -1,3 +1,4 @@
+import { storeErrorText } from "../../lib/store-app";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
 import type { HostedWebAgent, ThreadSnapshot } from "@mycellios/contracts";
 import { isActive, runThreadSubscription } from "@mycellios/core";
@@ -313,7 +314,7 @@ export function HostedAppChat({
             )}
             {snapshot.run?.error && (
               <p className="hw-error" role="alert">
-                {snapshot.run.error}
+                {storeErrorText(snapshot.run.error)}
               </p>
             )}
           </>
@@ -324,7 +325,7 @@ export function HostedAppChat({
         <p className="hw-error" role="alert">
           {error.includes("Connect a model")
             ? "Conecta un modelo a este Mico para empezar."
-            : error}{" "}
+            : storeErrorText(error)}{" "}
           <Button
             variant="ghost"
             size="sm"
