@@ -12,7 +12,7 @@ try {
     for(const [width,height,locale] of [[390,844,'es-ES'],[1280,800,'en-US']]) {
       const page = await browser.newPage({viewport:{width,height},locale,hasTouch:true,serviceWorkers:'block'});
       const android = platform==='android';
-      const base = android ? 'https://www.mycellios.com/agent/' : 'https://localhost/';
+      const base = android ? 'https://www.mycellios.com/agent/' : 'https://shell.mycellios.invalid/';
       const root = resolve(android ? 'out/android/android/app/src/main/assets/public' : 'out/ios/ios/App/App/public');
       const errors=[];
       page.on('pageerror',error=>errors.push(error.message));

@@ -5,12 +5,22 @@ import WebKit
 class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     var window: UIWindow?
     private let entry = URL(string: "https://www.mycellios.com/agent/app")!
+    private let privacyPolicy = "https://www.mycellios.com/privacy"
+    private let accountDeletion = URL(string: "https://www.mycellios.com/agent/app?delete-account=1")!
+    private let deletionShortcut = "com.mycellios.store.accountDeletion"
+    private var openDeletion = false
     private weak var local: WKWebView?
     private var remote: WKWebView?
     private var deadline: DispatchWorkItem?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+
+        openDeletion = connectionOptions.shortcutItem?.type == deletionShortcut
+        let spanish = Locale.preferredLanguages.first?.hasPrefix("es") == true
+        UIApplication.shared.shortcutItems = [UIApplicationShortcutItem(
+            type: deletionShortcut, localizedTitle: spanish ? "Eliminar cuenta" : "Delete account",
+            localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "person.crop.circle.badge.minus"), userInfo: nil)]
 
         // Capacitor owns only the bundled page. Keep the hosted app outside its view hierarchy.
         let container = UIViewController()
@@ -26,6 +36,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
         window?.rootViewController = container
         window?.makeKeyAndVisible()
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    // The shortcut only navigates to Profile. Confirmation and proof stay in Agent.
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        guard shortcutItem.type == deletionShortcut else { completionHandler(false); return }
+        if let remote {
+            remote.load(URLRequest(url: accountDeletion))
+        } else {
+            openDeletion = true
+            local?.evaluateJavaScript("document.querySelector('button').click()")
+        }
+        completionHandler(true)
     }
 
     private func attach(_ view: UIView, to parent: UIView) {
@@ -50,7 +73,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let local, message.webView === local, message.frameInfo.isMainFrame,
-              let url = message.frameInfo.request.url, url.scheme == "capacitor", url.host == "localhost",
+              let url = message.frameInfo.request.url, url.scheme == "capacitor", url.host == "shell.mycellios.invalid",
               remote == nil, let parent = local.superview else { return }
 
         // A fresh configuration has no Capacitor scripts, message handlers or URL scheme handlers.
@@ -75,7 +98,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
         }
         deadline = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
-        webView.load(URLRequest(url: entry))
+        webView.load(URLRequest(url: openDeletion ? accountDeletion : entry))
     }
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -99,6 +122,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+           let url = action.request.url,
+           [privacyPolicy, "https://www.mycellios.com/terms"].contains(url.absoluteString) {
+            decisionHandler(.cancel)
+            UIApplication.shared.open(url)
+            return
+        }
         guard let frame = action.targetFrame,
               trusted(action.request.url) || challenge(action.request.url, main: frame.isMainFrame), !action.shouldPerformDownload else {
             decisionHandler(.cancel)

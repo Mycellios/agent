@@ -24,7 +24,7 @@ mkdirSync(web, {recursive:true});
 cpSync(resolve(root,'package.json'), resolve(output,'package.json'));
 writeFileSync(resolve(output,'capacitor.config.json'), JSON.stringify({
   appId:'com.mycellios.store', appName:'Mycellios', webDir:'www',
-  server:{hostname:'localhost', androidScheme:'https', iosScheme:'capacitor', cleartext:false},
+  server:{hostname:platform === 'ios' ? 'shell.mycellios.invalid' : 'localhost', androidScheme:'https', iosScheme:'capacitor', cleartext:false},
   android:{allowMixedContent:false, webContentsDebuggingEnabled:false, resolveServiceWorkerRequests:false},
   ios:{webContentsDebuggingEnabled:false}, loggingBehavior:'none'
 }, null, 2));
