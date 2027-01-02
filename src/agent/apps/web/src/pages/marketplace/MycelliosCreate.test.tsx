@@ -138,3 +138,20 @@ it("keeps the studio catalog without the recharge link in store builds",async()=
   expect(call.mock.calls.map(([v])=>v.action)).toEqual(["models"]);
  } finally { vi.unstubAllEnvs(); }
 });
+
+it("does not suggest a recharge when the store balance is insufficient", async () => {
+  vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  try {
+    call.mockImplementation(async input => {
+      if (input.action === "models") return imageCatalog;
+      if (input.action === "quote") return {maximumMicrounits:1040000,token:"signed-quote"};
+      return {status:"not_submitted",code:"insufficient_contribution_credits"};
+    });
+    await mount();
+    await enterPrompt("A tree");
+    await click("Ver precio");
+    await click("Crear y usar créditos");
+    expect(node.textContent).toContain("No tienes créditos suficientes.");
+    expect(node.textContent).not.toMatch(/recarga/i);
+  } finally { vi.unstubAllEnvs(); }
+});

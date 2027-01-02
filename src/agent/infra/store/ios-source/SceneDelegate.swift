@@ -129,7 +129,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler,
         guard webView === remote, trusted(webView.url) else { return }
         // Older hosted clients still expose checkout. Keep the local page until
         // the loaded client confirms it has applied the store presentation.
-        webView.evaluateJavaScript("document.documentElement.dataset.storePurchases === 'hidden'") {
+        // The exact OAuth consent document is a separate first-party login bundle.
+        // Recheck the current origin in case navigation changed after didFinish.
+        let canShow = "location.origin === 'https://www.mycellios.com' && (location.pathname === '/oauth/consent' || document.documentElement.dataset.storePurchases === 'hidden')"
+        webView.evaluateJavaScript(canShow) {
             [weak self, weak webView] result, _ in
             guard let self, let webView, self.remote === webView, !webView.isLoading else { return }
             guard result as? Bool == true else {

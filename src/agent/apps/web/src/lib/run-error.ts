@@ -1,3 +1,4 @@
+import { isStoreApp } from "./store-app";
 import { i18n } from "@lingui/core";
 import type { RunErrorTranslator } from "@mycellios/core";
 
@@ -75,6 +76,7 @@ export const translateRunError: RunErrorTranslator = (message, values) => {
         values,
       });
     case "Connect your own API key in Models or choose Mycellios credits in Billing.":
+      if (isStoreApp()) return translateRunError("Connect a model in Settings before running bots.", values);
       return i18n._({
         id: "Connect your own API key in Models or choose Mycellios credits in Billing.",
         message: "Connect your own API key in Models or choose Mycellios credits in Billing.",

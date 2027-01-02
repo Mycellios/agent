@@ -1,6 +1,6 @@
 import { i18n } from "@lingui/core";
 import { MODEL_OUTPUT_CUT_ERROR, normalizeRunError } from "@mycellios/core";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { translateRunError } from "./run-error";
 
 afterEach(() => {
@@ -34,4 +34,14 @@ it("translates the summary of a reply cut off at the output limit", () => {
       "Das Modell hat sein Ausgabelimit erreicht, bevor es die Antwort fertig geschrieben hat.",
     recovery: "model",
   });
+});
+
+it("does not direct store users to a hidden billing option", () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  vi.stubEnv("VITE_STORE_PACKAGE", "android");
+  try {
+    expect(translateRunError("Connect your own API key in Models or choose Mycellios credits in Billing.", {}))
+      .toBe("Connect a model in Settings before running bots.");
+  } finally { vi.unstubAllEnvs(); }
 });

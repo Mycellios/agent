@@ -50,3 +50,21 @@ test('iOS declares the store before scripts and requires a compatible hosted cli
   assert.match(swift,/dataset.storePurchases === 'hidden'/);
   assert.match(swift,/self.fail\(webView, incompatible: true\)/);
 });
+
+test('iOS presentation check permits the consent hop and checks Agent again on return', async () => {
+  const {runInNewContext} = await import('node:vm');
+  const swift = read('out/ios/ios/App/App/SceneDelegate.swift');
+  const expression = swift.match(/let canShow = "([^"]+)"/)[1];
+  assert.match(swift, /webView\.evaluateJavaScript\(canShow\)/);
+  const allowed = (path, storePurchases) => runInNewContext(expression, {
+    location: new URL(path, 'https://www.mycellios.com'),
+    document: {documentElement: {dataset: {storePurchases}}},
+  });
+  assert.equal(allowed('/agent/app', 'hidden'), true);
+  assert.equal(allowed('/oauth/consent?authorization_id=fixture'), true);
+  assert.equal(allowed('/agent/app'), false);
+  assert.equal(allowed('/agent/app', 'hidden'), true);
+  for (const path of ['/oauth/consent/', '/oauth/consent-extra', '/account', 'https://example.org/oauth/consent', 'http://www.mycellios.com/oauth/consent']) {
+    assert.equal(allowed(path), false, path);
+  }
+});
