@@ -89,6 +89,12 @@ if (platform === 'android') {
 } else {
   const app = resolve(project,'App/App');
   cpSync(resolve(root,'ios-source/SceneDelegate.swift'),resolve(app,'SceneDelegate.swift'));
+  // The system attachment picker can offer camera capture independently of WebRTC.
+  patch(resolve(app,'Info.plist'),'<key>CFBundleIdentifier</key>',`<key>NSCameraUsageDescription</key>
+    <string>Take a photo or video when you choose to attach it to a chat.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Record sound when you choose to attach a video to a chat.</string>
+    <key>CFBundleIdentifier</key>`);
   const pbx = resolve(project,'App/App.xcodeproj/project.pbxproj');
   patch(pbx,/MARKETING_VERSION = 1\.0;/g,'MARKETING_VERSION = '+version+';');
   patch(pbx,/CURRENT_PROJECT_VERSION = 1;/g,'CURRENT_PROJECT_VERSION = '+code+';');

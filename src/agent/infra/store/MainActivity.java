@@ -1,6 +1,7 @@
 package com.mycellios.store;
 
 import android.webkit.*;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.mycellios.android.NavigationPolicy;
@@ -28,6 +29,17 @@ public final class MainActivity extends BridgeActivity {
         web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         bridge.setWebViewClient(new AgentClient());
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                WebBackForwardList history = web.copyBackForwardList();
+                int previous = history.getCurrentIndex() - 1;
+                if (previous >= 0 && NavigationPolicy.trustedOrigin(history.getItemAtIndex(previous).getUrl())) {
+                    web.goBack();
+                } else {
+                    finish();
+                }
+            }
+        });
         web.loadUrl("https://www.mycellios.com/agent/app");
     }
 

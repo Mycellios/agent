@@ -30,6 +30,11 @@ The offline check uses Agent's Playwright Chromium and blocks real network acces
 Generated projects are disposable. Move the existing platform directory out of out/
 before regenerating. Do not run cap sync on a prepared project or commit signing material.
 
+The Android preview supports Back within the first-party history. File attachment,
+downloads and external links are unavailable in this preview and may give no feedback.
+The iOS system picker can offer photo or video capture on explicit selection. WebRTC
+camera and microphone requests remain denied. Check both flows on hardware.
+
 ## Distribution gates
 
 - Only the debug APK is immediately installable for local QA. It is debuggable.

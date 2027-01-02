@@ -28,7 +28,8 @@ try {
       const retry = page.getByRole('button').first();
       await retry.waitFor({timeout:20000});
       assert(await retry.isEnabled());
-      console.log(platform,width,await page.locator('body').innerText());
+      const elapsed = await page.evaluate(()=>Math.round(performance.now()));
+      console.log(platform,width,elapsed,'ms to retry in Chromium',await page.locator('body').innerText());
       if(process.env.STORE_SCREENSHOTS) await page.screenshot({path:resolve(process.env.STORE_SCREENSHOTS,platform+width+'.png')});
       await retry.focus();
       await page.keyboard.press('Enter');
