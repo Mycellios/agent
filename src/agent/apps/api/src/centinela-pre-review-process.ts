@@ -8,6 +8,7 @@ import { z } from "zod";
 import { listenCentinelaPre, preReviewGrant } from "./centinela-pre.js";
 import { preChannel } from "./centinela-pre-channel.js";
 import { credential } from "./centinela-pre-credential.js";
+import { PRE_MODEL, preModelFetch } from "./centinela-pre-model.js";
 import { nativePreHost } from "./centinela-pre-native.js";
 import { assignmentReader } from "./centinela-pre-reader.js";
 
@@ -24,11 +25,9 @@ const config = z.strictObject({
   assignment: z
     .object({ task: z.object({ app: z.literal("ataula-api") }).passthrough() })
     .passthrough(),
+  // Pi's name for a configured OpenAI-compatible endpoint. The model socket serves it.
   provider: z.literal("local"),
-  model: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/)
-    .refine((id) => id !== "scripted"),
+  model: z.literal(PRE_MODEL),
   endpoint: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/v1$/),
 });
 
@@ -105,19 +104,17 @@ async function main() {
             throw Error("PRE model unavailable");
           }
           // This private process accepts signed Ataula assignments only.
-          // The local adapter supplies a fixed schema when tools are disabled.
+          // The model service supplies a fixed schema when tools are disabled.
           if ("tool_choice" in body || "response_format" in body) {
             throw Error("PRE model unavailable");
           }
           body.tool_choice = calls === 0 ? "required" : "none";
           calls++;
-          const response = await fetch(request, {
-            body: JSON.stringify(body),
-            redirect: "error",
-            signal: AbortSignal.any([stop.signal, request.signal]),
-          });
-          if (!response.ok) throw Error("PRE model unavailable");
-          return response;
+          // The endpoint only names the request. It travels through the model socket.
+          return await preModelFetch(
+            JSON.stringify(body),
+            AbortSignal.any([stop.signal, request.signal]),
+          );
         } catch {
           abort();
           throw Error("PRE model unavailable");
