@@ -9968,6 +9968,50 @@ msgstr "查看已安装的版本和可用更新。"
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "查看最近的运行记录以排查问题。"
 
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "在任意应用中听写"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "用语音输入"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "按住快捷键说话，或按一次开始、再按一次结束。在本机转写，不消耗额度。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "按快捷键开始，再按一次结束。在本机转写，不消耗额度。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "快捷键"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "其他应用正在使用此快捷键，请换一个。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "按下新的快捷键，或按 Esc 取消。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "更改快捷键"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "请按键…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "要在其他应用中输入，请在“系统设置 → 隐私与安全性 → 辅助功能”中允许 Mycellios。在此之前，文本会被复制。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "此系统不允许 Mycellios 在其他应用中输入。文本会被复制，方便你粘贴。"
+
 #: src/components/composer/AttachmentFeedback.tsx
 msgid "Added {accepted} of {total}."
 msgstr "已添加 {accepted} 个，共 {total} 个。"

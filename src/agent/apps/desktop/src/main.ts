@@ -12,6 +12,7 @@ import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
 import { installDesktopCompanions } from "./desktop-companions.js";
 import { installVoiceOverlay } from "./voice-overlay.js";
+import { installSystemDictation } from "./system-dictation-window.js";
 import { keepCompanionAbove } from "./floating-window.js";
 import { windowIcon } from "./window-icon.js";
 import { RendererInterception } from "./renderer-interception.js";
@@ -522,6 +523,7 @@ let keepRunningInBackground = false;
 let appBehavior: AppBehavior | undefined;
 let desktopCompanions: Awaited<ReturnType<typeof installDesktopCompanions>> | undefined;
 let voiceOverlay: ReturnType<typeof installVoiceOverlay> | undefined;
+let systemDictation: Awaited<ReturnType<typeof installSystemDictation>> | undefined;
 let floatingChats: FloatingChats | undefined;
 let hostedAppWindows: HostedAppWindows | undefined;
 // A shortcut launch, or a second launch that arrived before the app windows were ready.
@@ -2065,6 +2067,11 @@ app.whenReady().then(async () => {
     path.join(app.getPath("userData"), "voice-models"),
     path.join(app.getAppPath(), "dist", process.platform === "win32" ? "voice-node.exe" : "voice-node"),
   );
+  systemDictation = await installSystemDictation({
+    allowed: fromUpdateWindow, voice: localVoice, keepAbove: win => keepCompanionAbove(win),
+    read: () => readPrivateFile(path.join(userDataDir, "system-dictation.json"), 4096).catch(() => null),
+    write: raw => writePrivateFile(path.join(userDataDir, "system-dictation.json"), raw),
+  });
   const animationRenderer = desktopAnimationRenderer(path.join(app.getAppPath(), "dist"), userDataDir, localVoice);
   const nativeScreen = installWindowsNativeScreen(() => mainWindow);
   // New This PC Micos get a visible folder in the OS home; an isolated profile keeps its own.
@@ -3408,6 +3415,7 @@ app.on("before-quit", (event) => {
   appBehavior?.dispose();
   desktopCompanions?.dispose();
   voiceOverlay?.dispose();
+  systemDictation?.dispose();
   floatingChats?.clear();
   quickAsk?.reset();
   hostedAppWindows?.clear();

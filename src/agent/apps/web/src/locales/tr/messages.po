@@ -9778,6 +9778,50 @@ msgstr "Yüklü sürümü ve mevcut güncellemeleri kontrol edin."
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Sorunları gidermek için son çalıştırmaları inceleyin."
 
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "Herhangi bir uygulamada dikte et"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "Sesinle yaz"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Kısayolu basılı tutup konuş ya da başlamak için bir kez, bitirmek için tekrar bas. Bu bilgisayarda yazıya dökülür, kredi harcamaz."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Başlamak için kısayola, bitirmek için tekrar bas. Bu bilgisayarda yazıya dökülür, kredi harcamaz."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "Kısayol"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "Bu kısayolu başka bir uygulama kullanıyor. Farklı bir tane seç."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "Yeni kısayola ya da iptal etmek için Esc tuşuna bas."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "Kısayolu değiştir"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "Tuşlara bas…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "Diğer uygulamalara yazmak için Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik bölümünde Mycellios’a izin ver. O zamana kadar metin kopyalanır."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "Bu sistem Mycellios’un diğer uygulamalara yazmasına izin vermiyor. Metin, yapıştırabilmen için kopyalanır."
+
 #: src/components/composer/AttachmentFeedback.tsx
 msgid "Added {accepted} of {total}."
 msgstr "{total} dosyadan {accepted} tanesi eklendi."

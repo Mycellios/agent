@@ -9968,6 +9968,50 @@ msgstr "Controleer de geïnstalleerde versie en beschikbare updates."
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Bekijk recente uitvoeringen om problemen op te sporen."
 
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "Dicteren in elke app"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "Schrijven met je stem"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Houd de sneltoets ingedrukt en spreek, of tik erop om te beginnen en nogmaals om te stoppen. Getranscribeerd op deze computer, zonder credits."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Druk op de sneltoets om te beginnen en nogmaals om te stoppen. Getranscribeerd op deze computer, zonder credits."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "Sneltoets"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "Een andere app gebruikt deze sneltoets. Kies een andere."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "Druk op de nieuwe sneltoets, of op Esc om te annuleren."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "Sneltoets wijzigen"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "Druk op de toetsen…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "Om in andere apps te schrijven, sta je Mycellios toe in Systeeminstellingen → Privacy en beveiliging → Toegankelijkheid. Tot die tijd wordt de tekst gekopieerd."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "Dit systeem laat Mycellios niet in andere apps schrijven. De tekst wordt gekopieerd zodat je die kunt plakken."
+
 #: src/components/composer/AttachmentFeedback.tsx
 msgid "Added {accepted} of {total}."
 msgstr "{accepted} van {total} toegevoegd."

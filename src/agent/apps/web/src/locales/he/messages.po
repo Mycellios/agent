@@ -9777,6 +9777,50 @@ msgstr "בדיקת הגרסה המותקנת והעדכונים הזמינים."
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "בדיקת ההפעלות האחרונות לאיתור תקלות."
 
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "הכתבה בכל אפליקציה"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "כתיבה בקול"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "החזיקו את קיצור הדרך ודברו, או הקישו עליו כדי להתחיל ושוב כדי לסיים. התמלול מתבצע במחשב הזה, ללא קרדיטים."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "הקישו על קיצור הדרך כדי להתחיל ושוב כדי לסיים. התמלול מתבצע במחשב הזה, ללא קרדיטים."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "קיצור דרך"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "אפליקציה אחרת משתמשת בקיצור הזה. בחרו קיצור אחר."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "הקישו על הקיצור החדש, או Esc לביטול."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "שינוי קיצור הדרך"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "הקישו על המקשים…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "כדי לכתוב באפליקציות אחרות, אשרו את Mycellios בהגדרות המערכת ← פרטיות ואבטחה ← נגישות. עד אז הטקסט מועתק."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "המערכת הזו לא מאפשרת ל-Mycellios לכתוב באפליקציות אחרות. הטקסט מועתק כדי שתוכלו להדביק אותו."
+
 #: src/components/composer/AttachmentFeedback.tsx
 msgid "Added {accepted} of {total}."
 msgstr "{accepted, plural, one {נוסף {accepted} מתוך {total}.} other {נוספו {accepted} מתוך {total}.}}"

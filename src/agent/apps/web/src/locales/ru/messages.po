@@ -9969,6 +9969,50 @@ msgstr "Проверьте установленную версию и досту
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Изучите последние запуски для диагностики проблем."
 
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "Диктовка в любом приложении"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "Писать голосом"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Удерживайте сочетание клавиш и говорите или нажмите его, чтобы начать, и ещё раз, чтобы закончить. Расшифровка на этом компьютере, без кредитов."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Нажмите сочетание клавиш, чтобы начать, и ещё раз, чтобы закончить. Расшифровка на этом компьютере, без кредитов."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "Сочетание клавиш"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "Это сочетание использует другое приложение. Выберите другое."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "Нажмите новое сочетание или Esc для отмены."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "Изменить сочетание клавиш"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "Нажмите клавиши…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "Чтобы писать в других приложениях, разрешите Mycellios в разделе «Системные настройки → Конфиденциальность и безопасность → Универсальный доступ». До этого текст копируется."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "Эта система не позволяет Mycellios писать в других приложениях. Текст копируется, чтобы вы могли его вставить."
+
 #: src/components/composer/AttachmentFeedback.tsx
 msgid "Added {accepted} of {total}."
 msgstr "Добавлено {accepted} из {total}."

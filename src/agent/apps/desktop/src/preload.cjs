@@ -69,6 +69,11 @@ const desktopBridge = {
     speak: input => ipcRenderer.invoke("desktop.localVoice.speak", input),
     stop: () => ipcRenderer.invoke("desktop.localVoice.stop"),
   },
+  systemDictation: {
+    state: () => ipcRenderer.invoke("desktop.systemDictation.state"),
+    update: patch => ipcRenderer.invoke("desktop.systemDictation.update", patch),
+    capture: on => ipcRenderer.invoke("desktop.systemDictation.capture", on),
+  },
   localModels: {
     status: () => ipcRenderer.invoke("desktop.localModels.status"),
     inspect: () => ipcRenderer.invoke("desktop.localModels.inspect"),
