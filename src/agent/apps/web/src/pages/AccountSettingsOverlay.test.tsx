@@ -100,7 +100,7 @@ vi.mock("../components/AccountAccess", () => ({
         }),
       [onSecurity],
     );
-    return null;
+    return <button type="button">Delete account</button>;
   },
 }));
 
@@ -555,6 +555,12 @@ it("profile header edits the existing name form and retains account controls", a
   try {
     await act(async () => root.render(<GeneralSettingsPanels mode="profile" name="Jamie" email="demo@example.com" profileOverview={edit => <button onClick={edit}>Edit profile</button>} />));
     expect(div.textContent).toContain("Email address"); expect(div.textContent).toContain("Sign out");
+    const privacy = div.querySelector('a[href="https://www.mycellios.com/privacy"]');
+    expect(privacy?.textContent).toBe("Privacy policy");
+    const group = privacy?.closest('[data-slot="settings-group"]');
+    expect(group?.textContent).toContain("Account access");
+    expect(group?.textContent).toContain("Delete account");
+    expect(group?.querySelector("details")).toBeNull();
     await act(async () => [...div.querySelectorAll("button")].find(button => button.textContent === "Edit profile")!.click());
     expect(div.querySelector<HTMLFormElement>('[data-testid="account-card"] form')).not.toBeNull();
     expect(div.querySelector<HTMLInputElement>('[data-testid="account-card"] input')?.value).toBe("Jamie");

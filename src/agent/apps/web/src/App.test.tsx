@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
 interface SessionState {
@@ -101,6 +101,41 @@ it.each([
     }
   },
 );
+
+it("takes the deletion link through sign-in to the profile alone", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function LocationProbe() {
+    const { pathname, search } = useLocation();
+    return <output>{pathname + search}</output>;
+  }
+  const render = async (entry: string) => {
+    await act(async () => root.render(
+      <MemoryRouter key={entry} basename="/agent" initialEntries={[entry]}>
+        <App />
+        <LocationProbe />
+      </MemoryRouter>,
+    ));
+    return container.querySelector("output")?.textContent;
+  };
+  try {
+    capability.session = { isPending: false, data: null, error: null };
+    const entry = "/agent/?delete-account=1&next=dev-pair&settings=models&token=ignored";
+    expect(await render(entry)).toBe("/sign-in?next=profile");
+    expect(container.textContent).toContain("Auth in");
+    capability.session = signedIn;
+    expect(await render(entry)).toBe("/app?settings=profile");
+    expect(container.textContent).toContain("Shell");
+    expect(await render("/agent/?delete-account=1")).toBe("/app?settings=profile");
+    expect(await render("/agent/app?delete-account=1")).toBe("/app?settings=profile");
+    expect(await render("/agent/?delete-account=0")).toBe("/app");
+  } finally {
+    capability.session = null;
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 it("loads the board chunk only after bootstrap enables the route", async () => {
   localStorage.setItem(GENERAL_PREFERENCES_KEY, JSON.stringify({ productAnalytics: true }));

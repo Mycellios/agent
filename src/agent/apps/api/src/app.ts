@@ -628,6 +628,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     signupsEnabled: env.signupsEnabled,
     signupAllowlist: env.signupAllowlist,
     email,
+    privacyContact: env.privacyContact,
     logger: {
       level: "error",
       log: (_level, _message, ...args) =>

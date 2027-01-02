@@ -19,3 +19,15 @@ export function storeErrorText(text: string): string {
     .replaceAll("Add Mycellios Credits in Billing to use them here.", "Not enough Mycellios Credits.")
     .replaceAll(" Ask the person to add Credits; do not retry automatically.", " Do not retry automatically.");
 }
+
+// Defense in depth for both packaged and hosted clients, including scoped RPCs.
+// Spending an existing balance and switching to one's own key remain available.
+export function assertStoreRequest(path: readonly string[], input: unknown): void {
+  if (!isStoreApp()) return;
+  const procedure = path.join("/");
+  if (
+    /^(billing|mycelliosApiBilling)\/(checkout|portal|purchaseCredits|setMonthlyCredits)$/.test(procedure) ||
+    (procedure === "models/mycelliosMedia" && typeof input === "object" && input !== null &&
+      "action" in input && input.action === "checkout")
+  ) throw new Error("This operation is unavailable in the store app.");
+}

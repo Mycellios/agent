@@ -261,3 +261,14 @@ describe("space-bound clients", () => {
     expect(rpcForSpace("space-a")).not.toBe(rpcForSpace("space-b"));
   });
 });
+
+it("refuses store checkouts before sending a personal or scoped request", async () => {
+  vi.stubGlobal("window", { __mycelliosStore: true, location: { origin: "https://www.mycellios.com" } });
+  const send = vi.fn(async () => Response.json({ json: {} }));
+  vi.stubGlobal("fetch", send);
+  await expect(rpc.billing.checkout()).rejects.toThrow("store app");
+  await expect(createSpaceRpc("a").billing.portal()).rejects.toThrow("store app");
+  expect(send).not.toHaveBeenCalled();
+  await rpc.billing.selectFunding({ funding: "byok" });
+  expect(send).toHaveBeenCalledTimes(1);
+});

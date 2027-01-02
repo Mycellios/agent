@@ -22,6 +22,7 @@ import { LoadingState } from "./components/ai/primitives";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PageLoading } from "./components/PageLoading";
 import { SubscriptionGate } from "./components/SubscriptionGate";
+import { isStoreApp } from "./lib/store-app";
 import { appPath, appRoute } from "./lib/app-path";
 import { signInDestination, signInNextFor } from "./lib/sign-in-next";
 import { authClient } from "./lib/auth";
@@ -149,7 +150,7 @@ function SessionApp() {
     void identifyMonitoringUser(Boolean(analyticsUserId));
   }, [analyticsUserId, session.isPending]);
   useEffect(() => {
-    if (!analyticsUserId || !productAnalytics) {
+    if (isStoreApp() || !analyticsUserId || !productAnalytics) {
       lastScreen.current = undefined;
       return;
     }
@@ -199,6 +200,10 @@ function SessionApp() {
   }
 
   const user = session.data?.user;
+  // The public link only navigates. Never forward arbitrary query parameters or enter guest mode.
+  if ((pathname === "/" || pathname === "/app") && searchParams.get("delete-account") === "1") {
+    return <Navigate to={user ? signInDestination("profile") : "/sign-in?next=profile"} replace />;
+  }
   return (
     <QueryUserProvider value={user?.id ?? null}>
       <div className="h-full" data-rakazo-app-state="ready">

@@ -4,13 +4,14 @@ import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fetchAccountSecurity, requestAccountDeletionCode } from "../lib/account-security";
+import { fetchAccountSecurity, requestAccountDeletionCode, requestMycelliosDeletion } from "../lib/account-security";
 import { authClient } from "../lib/auth";
 import { runSsoFlow } from "../lib/sso-flow";
 import { AccountAccess } from "./AccountAccess";
 
+const i18n = vi.hoisted(() => ({ locale: "en" }));
 vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({ t: (strings: TemplateStringsArray) => strings.join("") }),
+  useLingui: () => ({ i18n, t: (strings: TemplateStringsArray) => strings.join("") }),
   Trans: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@mycellios/ui-web", () => ({
@@ -27,6 +28,7 @@ vi.mock("@mycellios/ui-web", () => ({
 vi.mock("../lib/account-security", () => ({
   fetchAccountSecurity: vi.fn(),
   requestAccountDeletionCode: vi.fn(),
+  requestMycelliosDeletion: vi.fn(),
 }));
 vi.mock("../lib/auth", () => ({
   authClient: { linkSocial: vi.fn(), signIn: { social: vi.fn() }, deleteUser: vi.fn() },
@@ -45,6 +47,7 @@ const security: AccountSecurity = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  i18n.locale = "en";
   vi.mocked(fetchAccountSecurity).mockResolvedValue(security);
   vi.mocked(authClient.linkSocial).mockResolvedValue({
     data: { url: "https://identity.example.test/authorize", redirect: true },
@@ -110,10 +113,27 @@ it("shows the password deletion path for legacy account security", async () => {
 });
 
 function deleteButton() {
-  return Array.from(host.querySelectorAll("button")).filter(
-    (button) => button.textContent === "Delete account",
-  )[1]!;
+  return Array.from(host.querySelectorAll("button")).find(
+    (button) => button.textContent === "Confirm deletion in Agent",
+  )!;
 }
+it.each([
+  ["en", "your Agent account and its data", "Mycellios identity (SSO) will remain", "Confirm deletion in Agent"],
+  ["es", "tu cuenta de Agent y sus datos", "Mycellios (SSO) se conservará", "Confirmar borrado en Agent"],
+])("explains deletion scope before explicit confirmation in %s", async (locale, removed, retained, confirm) => {
+  i18n.locale = locale;
+  vi.mocked(fetchAccountSecurity).mockResolvedValue({ ...security, freshOidcAuth: true });
+  await render();
+  expect(host.querySelector('[aria-expanded="false"]')?.textContent).toBe("Delete account");
+  expect(host.textContent).not.toContain(confirm);
+  await click("Delete account");
+  expect(host.textContent).toContain(removed);
+  expect(host.textContent).toContain(retained);
+  expect(host.textContent).toContain(confirm);
+  expect(requestAccountDeletionCode).not.toHaveBeenCalled();
+  expect(runSsoFlow).not.toHaveBeenCalled();
+  expect(authClient.deleteUser).not.toHaveBeenCalled();
+});
 it("disables passwordless deletion without a proof or nonempty code", async () => {
   await render();
   await click("Delete account");
@@ -173,4 +193,18 @@ it("requires a nonempty code and allows it after the proof expires", async () =>
   await act(async () => deleteButton().click());
   expect(fetchAccountSecurity).toHaveBeenCalledTimes(2);
   expect(authClient.deleteUser).toHaveBeenCalledWith({ token: "123456" });
+});
+
+it.each([true, false])("separates manual requests from Agent deletion, delivered %s", async (ok) => {
+  vi.mocked(fetchAccountSecurity).mockResolvedValue({ ...security, ssoLinked: true, freshOidcAuth: true });
+  vi.mocked(requestMycelliosDeletion).mockResolvedValue(ok);
+  await render();
+  await click("Delete account");
+  await click("Request Mycellios deletion");
+  expect(requestMycelliosDeletion).not.toHaveBeenCalled();
+  expect(deleteButton().disabled).toBe(true);
+  await click("Send deletion request");
+  expect(requestMycelliosDeletion).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain(ok ? "pending review" : "could not be confirmed");
+  expect(authClient.deleteUser).not.toHaveBeenCalled();
 });

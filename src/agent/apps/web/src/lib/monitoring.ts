@@ -8,6 +8,7 @@ import {
 } from "@mycellios/logging/monitoring";
 import type * as SentryReact from "@sentry/react";
 import type { ErrorInfo } from "react";
+import { isStoreApp } from "./store-app";
 import { appPath } from "./app-path";
 import { importChunk, recoveringByReload } from "./preload-recovery";
 
@@ -24,7 +25,7 @@ let identifications = 0;
 // Unknown until the session resolves; false means signed out.
 let signedInState: boolean | undefined;
 const errors = createClientErrorReporter();
-let explicitlyDisabled = false;
+let explicitlyDisabled = isStoreApp();
 let starting: Promise<boolean> | undefined;
 let retries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -36,11 +37,13 @@ export function reportClientError(
 ): void {
   // A request that lost its connection, timed out or was cancelled is the network, not a bug.
   if (operation === "rpc.transport" && isConnectionFailure(error)) return;
+  if (isStoreApp()) return;
   errors.capture(error, operation, tags);
 }
 
 /** Runs before the application imports, so module evaluation failures are captured too. */
 export function installEarlyErrorReporting(target: Window = window): void {
+  if (isStoreApp()) return;
   const error = (event: ErrorEvent) => {
     if (!sentry)
       reportClientError(event.error ?? new Error("Application startup failed"), "react.render");
@@ -95,7 +98,7 @@ export async function identifyMonitoringUser(
   const current = ++identifications;
   signedInState = signedIn;
   userId = undefined;
-  if (!signedIn || explicitlyDisabled) return;
+  if (isStoreApp() || !signedIn || explicitlyDisabled) return;
   try {
     const response = await fetchImpl(appPath("/api/monitoring/config"));
     if (!response.ok) return;
@@ -108,6 +111,7 @@ export async function identifyMonitoringUser(
 }
 
 async function loadSentry(fetchImpl: typeof fetch): Promise<typeof SentryReact | undefined> {
+  if (import.meta.env.VITE_STORE_PACKAGE === "android" || isStoreApp()) return undefined;
   let config: MonitoringConfig;
   try {
     const response = await fetchImpl(appPath("/api/monitoring/config"));
@@ -162,7 +166,7 @@ async function loadSentry(fetchImpl: typeof fetch): Promise<typeof SentryReact |
  * render errors already reach `window.onerror`, where the SDK picks them up.
  */
 export function reportCaughtReactError(error: unknown, errorInfo: ErrorInfo): void {
-  if (recoveringByReload()) return;
+  if (isStoreApp() || recoveringByReload()) return;
   if (sentry) sentry.captureReactException(error, errorInfo);
   else if (pending && pending.length < MAX_PENDING) pending.push([error, errorInfo]);
   console.error(error);

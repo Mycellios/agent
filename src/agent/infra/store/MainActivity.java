@@ -48,7 +48,18 @@ public final class MainActivity extends BridgeActivity {
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (!request.isForMainFrame()) return false;
-            if (NavigationPolicy.trustedOrigin(request.getUrl().toString())) return false;
+            String url = request.getUrl().toString();
+            if (url.equals("https://www.mycellios.com/privacy") || url.equals("https://www.mycellios.com/terms")) {
+                if (request.hasGesture()) {
+                    try {
+                        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl()));
+                    } catch (android.content.ActivityNotFoundException unavailable) {
+                        return false; // Show this exact first-party document in the app instead.
+                    }
+                }
+                return true;
+            }
+            if (NavigationPolicy.trustedOrigin(url)) return false;
             // Store builds do not launch external checkouts, custom schemes or intents.
             return true;
         }
