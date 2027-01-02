@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configuredEmailProvider } from "./email.js";
+import { configuredEmailProvider, configuredPrivacyEmail } from "./email.js";
 
 const smtp = { smtpUrl: "smtps://smtp.example.test", emailFrom: "hello@example.test" };
 
@@ -31,4 +31,18 @@ describe("configuredEmailProvider", () => {
       configuredEmailProvider({ smtpUrl: undefined, emailFrom: undefined, emailProvider: "smtp" }),
     ).toThrow("SMTP_URL");
   });
+});
+
+it("does not enable general mail from privacy settings", () => {
+  const env = {
+    smtpUrl: undefined,
+    emailFrom: undefined,
+    privacySmtpUrl: smtp.smtpUrl,
+    privacyEmailFrom: smtp.emailFrom,
+    privacyContact: "privacy@example.test",
+  };
+  expect(configuredEmailProvider(env)).toBeUndefined();
+  expect(configuredPrivacyEmail(env)?.describe().id).toBe("smtp");
+  expect(() => configuredPrivacyEmail({ ...env, privacyContact: undefined })).toThrow("Privacy SMTP");
+  expect(configuredPrivacyEmail({})).toBeUndefined();
 });

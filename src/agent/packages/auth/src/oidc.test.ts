@@ -1491,6 +1491,17 @@ describe("central account deletion requests", () => {
     send.mockReset();
   });
 
+  it("keeps privacy-only delivery separate from account email", async () => {
+    ready({ email: undefined, privacyEmail: provider, passwordAuth: false });
+    await signIn();
+    expect(await (await request("/account-security")).json()).toMatchObject({ emailDeletion: false });
+    expect((await request("/request-account-deletion", {})).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+    expect((await request(path, {})).status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![0].to).toBe(privacyContact);
+  });
+
   it("emails only the session holder's address to the privacy contact and deletes nothing", async () => {
     ready();
     await signIn();

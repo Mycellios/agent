@@ -52,7 +52,11 @@ a one-time email code. A shared Space can survive. Central identity, billing and
 subscriptions are separate.
 
 Configure the Agent API with the monitored mailbox MYCELLIOS_PRIVACY_CONTACT,
-the production OIDC issuer and transactional email delivery. A linked user can
+the production OIDC issuer and transactional email delivery. For privacy-only
+delivery set MYCELLIOS_PRIVACY_SMTP_URL and MYCELLIOS_PRIVACY_EMAIL_FROM,
+leaving SMTP_URL and the general email provider unset. This keeps invitation,
+verification and Agent deletion-code delivery off. Existing installations with
+only a general provider continue to use it for privacy requests. A linked user can
 request central deletion before deleting Agent. Acknowledgment means the mail
 provider accepted the request. If unavailable, the policy gives the contact.
 Test delivery with a dedicated test identity before enabling the release.

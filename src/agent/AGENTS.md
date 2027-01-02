@@ -5295,5 +5295,6 @@ Check brand-image.test.ts and the brand PNG case in pi-runtime-fallback.test.ts.
 - Profile deletion is distinct from the central Mycellios privacy request.
   The public Agent link /agent/app?delete-account=1 opens Profile only.
   Keep the request session-bound, require a verified email and current OIDC link,
-  and never delete central records based on mail alone. Check the auth OIDC,
+  and never delete central records based on mail alone. Keep the optional
+  privacy SMTP provider scoped to the central deletion request. Check the auth OIDC,
   AccountAccess, account-security and store tests. See infra/store/README.md.

@@ -23,7 +23,11 @@ export function accountSecurity(
   ssoIssuer?: string,
   passwordChangeEnabled = true,
   /** Where manual central-account deletion requests go. Unset keeps the route closed. */
-  deletionRequest: { contact?: string; onError?: (error: unknown) => void } = {},
+  deletionRequest: {
+    contact?: string;
+    delivery?: TransactionalEmailProvider;
+    onError?: (error: unknown) => void;
+  } = {},
 ): BetterAuthPlugin {
   const privacyContact = z.email().safeParse(deletionRequest.contact?.trim()).data;
   return {
@@ -114,7 +118,9 @@ export function accountSecurity(
         },
         async (ctx) => {
           const user = ctx.context.session.user;
-          if (!email || !privacyContact || !ssoIssuer) {
+          // Dedicated SMTP is never exposed to sign-in, invitations or deletion codes.
+          const delivery = deletionRequest.delivery ?? email;
+          if (!delivery || !privacyContact || !ssoIssuer) {
             throw new APIError("SERVICE_UNAVAILABLE", {
               code: "DELETION_REQUEST_UNAVAILABLE",
               message: "Account deletion requests are not available",
@@ -140,7 +146,7 @@ export function accountSecurity(
           }
           // Only asks a person to act. Nothing is deleted or changed here.
           try {
-            await email.send(await mycelliosDeletionRequestEmail(privacyContact, user.email));
+            await delivery.send(await mycelliosDeletionRequestEmail(privacyContact, user.email));
           } catch {
             deletionRequest.onError?.(new Error("Privacy request delivery failed"));
             throw new APIError("SERVICE_UNAVAILABLE", {
