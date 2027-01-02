@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { BillingStatus } from "@mycellios/contracts";
 import { Button, Skeleton } from "@mycellios/ui-web";
@@ -88,7 +89,7 @@ export function BillingSettingsPanel({ enabled = true }: { enabled?: boolean }) 
         <SettingsGroup><SettingsRow label={<span className="inline-flex flex-wrap items-center gap-3"><ShieldCheck aria-hidden size={17} />{t`Mycellios account`}<span className="rounded-full border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground">{t`Current`}</span></span>}
           description={status.funding !== undefined ? status.funding === "byok" ? t`Using your own model subscription or API key.` : status.funding === "credits" ? t`Models are paid with your Mycellios Credits.` : t`Choose how to connect your models below.` : t`Subscription for this account. Server connections are managed separately.`}
           control={<span className="text-sm text-muted-foreground">{status.funding !== undefined ? status.funding === "byok" ? t`Your own provider` : t`Credits` : stateLabel}</span>} />
-          {status.funding === undefined && <SettingsRow label={<span className="inline-flex items-center gap-3"><CreditCard aria-hidden size={17} />{t`Subscription`}</span>}
+          {!isStoreApp() && status.funding === undefined && <SettingsRow label={<span className="inline-flex items-center gap-3"><CreditCard aria-hidden size={17} />{t`Subscription`}</span>}
             description={<span>{price}{seats > 1 && <span className="ml-2"><Plural value={seats} one="# seat" other="# seats" /></span>}{dateLabel && <span className="mt-1 block">{dateLabel}</span>}{!price && !dateLabel && t`No recurring price reported for this account.`}</span>}
             control={status.canManage && status.hasCustomer ? <Button variant="outline" size="sm" disabled={pending} onClick={() => void openPortal()}>{t`Manage`}</Button> : undefined} />}
         </SettingsGroup>

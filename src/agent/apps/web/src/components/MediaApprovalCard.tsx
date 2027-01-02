@@ -1,3 +1,4 @@
+import { isStoreApp } from "../lib/store-app";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CREDIT_MICROUNITS, type MediaApprovalCard as MediaCard } from "@mycellios/contracts";
 import { Button, NativeSelect } from "@mycellios/ui-web";
@@ -143,6 +144,7 @@ export function MediaApprovalCard({
   }
 
   async function topUp() {
+    if (isStoreApp()) return;
     if (pending !== null) return;
     setPending("topup");
     setError(null);
@@ -259,6 +261,7 @@ export function MediaApprovalCard({
           </p>
           {short ? (
             <div role="status" data-testid="media-approval-short" className="mt-2 text-sm text-foreground">
+              {isStoreApp() ? <p><Trans>Available credits</Trans>: {balance}</p> : <>
               <p>
                 <Trans>
                   Not enough Credits: {balance} available. The Mico waits here until you add
@@ -275,6 +278,7 @@ export function MediaApprovalCard({
                   </a>
                 ) : null}
               </div>
+              </>}
             </div>
           ) : null}
           {!isRunUser ? (

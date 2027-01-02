@@ -127,3 +127,14 @@ it("quotes a text evaluation with a separate state and displays an honest refusa
  await click("Ver precio");expect(JSON.parse(call.mock.calls.at(-1)![0].payload)).toMatchObject({state:"The service is down",prompt:"Is it urgent?"});
  await click("Crear y usar créditos");expect(node.textContent).toContain("El modelo no ha podido evaluar este texto");
 });
+
+it("keeps the studio catalog without the recharge link in store builds",async()=>{
+ vi.stubEnv("VITE_STORE_PACKAGE","android");
+ try {
+  call.mockResolvedValue({viewer:"alice",data:[{id:"mycellios/media/image",name:"Image",modality:"image",voices:[],durations:[],maximumCreditsMicrounits:1040000}]});
+  await mount();
+  expect(node.textContent).toContain("Ver precio");
+  expect(node.querySelector(".studio-ia-topup")).toBeNull();
+  expect(call.mock.calls.map(([v])=>v.action)).toEqual(["models"]);
+ } finally { vi.unstubAllEnvs(); }
+});

@@ -42,3 +42,11 @@ test('opaque 1024 square iOS icon',async()=>{
   const icon = await sharp('out/ios/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png').metadata();
   assert.deepEqual([icon.width,icon.height,icon.hasAlpha],[1024,1024,false]);
 });
+
+test('iOS declares the store before scripts and requires a compatible hosted client',()=>{
+  const swift = read('out/ios/ios/App/App/SceneDelegate.swift');
+  assert.match(swift,/__mycelliosStore/);
+  assert.match(swift,/injectionTime: .atDocumentStart, forMainFrameOnly: true/);
+  assert.match(swift,/dataset.storePurchases === 'hidden'/);
+  assert.match(swift,/self.fail\(webView, incompatible: true\)/);
+});
